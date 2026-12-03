@@ -1,0 +1,374 @@
+/*
+ * 종이 가계부 장부 스타일시트
+ * 지정 색상만 사용:
+ * - 배경: #FAF8F3
+ * - 글자: #222222
+ * - 구분선: #D9D4C7
+ * - 수입 / 포인트: #1F5FA8
+ * - 지출: #B03A2E
+ */
+
+:root {
+  --bg: #FAF8F3;
+  --text: #222222;
+  --border: #D9D4C7;
+  --income: #1F5FA8;
+  --expense: #B03A2E;
+  --accent: #1F5FA8;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.page {
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 20px 16px 40px;
+}
+
+/* 상단 제목 영역 */
+.ledger-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 16px;
+}
+
+.header-title-group h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.header-note {
+  margin: 2px 0 0;
+  font-size: 12px;
+  opacity: 0.72;
+}
+
+/* 공통 버튼: 그림자·그라데이션 없음, 모서리 최대 4px */
+.btn {
+  display: inline-block;
+  padding: 6px 12px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text);
+  background-color: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.btn:hover {
+  border-color: var(--text);
+}
+
+.btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.btn-accent {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.btn-accent:hover {
+  text-decoration: underline;
+}
+
+.btn-danger {
+  color: var(--expense);
+  border-color: var(--border);
+}
+
+.btn-danger:hover {
+  border-color: var(--expense);
+}
+
+/* 상단 요약 카드 3개 */
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.summary-card {
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background-color: var(--bg);
+}
+
+.summary-label {
+  font-size: 12px;
+  opacity: 0.78;
+  margin-bottom: 4px;
+}
+
+.summary-value {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+/* 금액 고정폭 숫자 및 오른쪽 정렬 */
+.amount {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.income {
+  color: var(--income);
+}
+
+.expense {
+  color: var(--expense);
+}
+
+/* 파일 업로드 영역 */
+.upload-section {
+  margin-bottom: 20px;
+}
+
+.drop-zone {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px dashed var(--border);
+  border-radius: 4px;
+  background-color: var(--bg);
+}
+
+.drop-zone.is-dragover {
+  border-style: solid;
+  border-color: var(--accent);
+}
+
+.drop-zone-main {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.drop-zone-sub {
+  margin: 2px 0 0;
+  font-size: 12px;
+  opacity: 0.72;
+}
+
+.status-message {
+  margin-top: 8px;
+  padding: 8px 12px;
+  font-size: 13px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 3px;
+  background-color: var(--bg);
+  white-space: pre-line;
+}
+
+.status-message.is-error {
+  border-left-color: var(--expense);
+  color: var(--expense);
+}
+
+/* 수동 컬럼 매핑 영역 */
+.mapping-section {
+  margin-bottom: 20px;
+  padding: 14px;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  background-color: var(--bg);
+}
+
+.mapping-header h2 {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.mapping-desc {
+  margin: 0 0 12px;
+  font-size: 13px;
+}
+
+.mapping-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.mapping-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.mapping-field select {
+  padding: 5px 6px;
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--text);
+  background-color: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+}
+
+.mapping-field select:focus {
+  outline: 1px solid var(--accent);
+  border-color: var(--accent);
+}
+
+.mapping-error {
+  margin-bottom: 10px;
+  font-size: 13px;
+  color: var(--expense);
+}
+
+.mapping-actions {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.preview-caption {
+  margin: 0 0 6px;
+  font-size: 12px;
+  opacity: 0.75;
+}
+
+/* 거래 목록 영역 */
+.section-bar {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.section-bar h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.entry-count {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.75;
+}
+
+.table-scroll {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.ledger-table {
+  width: 100%;
+  border-collapse: collapse;
+  border-top: 1px solid var(--text);
+  border-bottom: 1px solid var(--border);
+  background-color: var(--bg);
+}
+
+.ledger-table th,
+.ledger-table td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.ledger-table thead th {
+  font-size: 12px;
+  font-weight: 700;
+  border-bottom: 1px solid var(--text);
+  white-space: nowrap;
+}
+
+.ledger-table th.col-amount,
+.ledger-table td.amount {
+  text-align: right;
+}
+
+.col-date {
+  width: 108px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.col-desc {
+  min-width: 180px;
+}
+
+.col-amount {
+  width: 120px;
+}
+
+.col-source {
+  width: 160px;
+  font-size: 12px;
+  opacity: 0.78;
+  word-break: break-all;
+}
+
+.empty-row td {
+  padding: 24px 10px;
+  text-align: center;
+  opacity: 0.72;
+}
+
+.preview-table th,
+.preview-table td {
+  padding: 4px 8px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.preview-table tr.is-header-row td {
+  font-weight: 700;
+  border-bottom: 1px solid var(--text);
+}
+
+/* 좁은 화면 대응 */
+@media (max-width: 640px) {
+  .summary-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .drop-zone {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .ledger-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>가계부</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="page">
+    <header class="ledger-header">
+      <div class="header-title-group">
+        <h1>가계부</h1>
+        <p class="header-note">업로드한 파일은 브라우저 안에서만 처리되며 외부로 전송되지 않습니다.</p>
+      </div>
+      <div class="header-actions">
+        <button type="button" id="clearAllBtn" class="btn btn-danger">전체 삭제</button>
+      </div>
+    </header>
+
+    <main>
+      <!-- 요약 카드 3개: 총 수입, 총 지출, 합계 -->
+      <section class="summary-grid" aria-label="거래 요약">
+        <div class="summary-card">
+          <div class="summary-label">총 수입</div>
+          <div id="totalIncome" class="summary-value amount income">0원</div>
+        </div>
+        <div class="summary-card">
+          <div class="summary-label">총 지출</div>
+          <div id="totalExpense" class="summary-value amount expense">0원</div>
+        </div>
+        <div class="summary-card">
+          <div class="summary-label">합계 (수입 - 지출)</div>
+          <div id="netTotal" class="summary-value amount">0원</div>
+        </div>
+      </section>
+
+      <!-- 파일 업로드 영역 -->
+      <section class="upload-section" aria-label="거래내역 파일 업로드">
+        <div id="dropZone" class="drop-zone" tabindex="0">
+          <div class="drop-zone-text">
+            <p class="drop-zone-main">거래내역 파일(.xlsx, .csv)을 여기에 끌어다 놓거나 직접 선택하세요.</p>
+            <p class="drop-zone-sub">여러 파일을 한 번에 올릴 수 있습니다.</p>
+          </div>
+          <button type="button" id="fileSelectBtn" class="btn btn-accent">파일 선택</button>
+          <input type="file" id="fileInput" multiple accept=".xlsx,.csv,.xls" hidden>
+        </div>
+        <div id="statusMessage" class="status-message" role="status" aria-live="polite" hidden></div>
+      </section>
+
+      <!-- 자동 컬럼 인식 실패 시 수동 매핑 영역 -->
+      <section id="manualMappingSection" class="mapping-section" aria-label="열 직접 선택" hidden>
+        <div class="mapping-header">
+          <h2>열 직접 지정</h2>
+          <p id="mappingDescription" class="mapping-desc"></p>
+        </div>
+
+        <div class="mapping-controls">
+          <label class="mapping-field">
+            <span>제목 줄</span>
+            <select id="headerRowSelect"></select>
+          </label>
+          <label class="mapping-field">
+            <span>날짜 (필수)</span>
+            <select id="mapDateSelect"></select>
+          </label>
+          <label class="mapping-field">
+            <span>내용 (필수)</span>
+            <select id="mapDescSelect"></select>
+          </label>
+          <label class="mapping-field">
+            <span>입금 / 수입</span>
+            <select id="mapIncomeSelect"></select>
+          </label>
+          <label class="mapping-field">
+            <span>출금 / 지출</span>
+            <select id="mapExpenseSelect"></select>
+          </label>
+        </div>
+
+        <div id="mappingError" class="mapping-error" hidden></div>
+
+        <div class="mapping-actions">
+          <button type="button" id="applyMappingBtn" class="btn btn-accent">적용</button>
+          <button type="button" id="skipMappingBtn" class="btn">건너뛰기</button>
+        </div>
+
+        <div class="preview-wrapper">
+          <p class="preview-caption">파일 앞부분 미리보기</p>
+          <div class="table-scroll">
+            <table id="mappingPreviewTable" class="ledger-table preview-table"></table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 거래 목록 표 -->
+      <section class="ledger-section" aria-label="거래 목록">
+        <div class="section-bar">
+          <h2>거래 목록</h2>
+          <span id="entryCount" class="entry-count">총 0건</span>
+        </div>
+
+        <div class="table-scroll">
+          <table class="ledger-table">
+            <thead>
+              <tr>
+                <th scope="col" class="col-date">날짜</th>
+                <th scope="col" class="col-desc">내용</th>
+                <th scope="col" class="col-amount">수입</th>
+                <th scope="col" class="col-amount">지출</th>
+                <th scope="col" class="col-source">출처</th>
+              </tr>
+            </thead>
+            <tbody id="ledgerTableBody">
+              <tr class="empty-row">
+                <td colspan="5">등록된 거래내역이 없습니다. 위에서 .xlsx 또는 .csv 파일을 올려주세요.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="js/xlsx-reader.js" defer></script>
+  <script src="js/csv-reader.js" defer></script>
+  <script src="js/ledger-parser.js" defer></script>
+  <script src="js/storage.js" defer></script>
+  <script src="js/app.js" defer></script>
+</body>
+</html>

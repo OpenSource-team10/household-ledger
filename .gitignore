@@ -1,0 +1,9 @@
+# 실제 거래내역 파일은 원격 저장소에 올리지 않음
+*.xlsx
+*.xls
+*.csv
+
+# 테스트용 samples 폴더는 예외로 허용
+!samples/
+!samples/*.xlsx
+!samples/*.csv

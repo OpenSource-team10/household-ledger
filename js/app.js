@@ -1,546 +1,1023 @@
-/**
- * 가계부 메인 화면 제어 모듈
- * - 파일 선택 및 드래그 앤 드롭 처리 (다중 파일 지원)
- * - 자동 컬럼 인식 실패 시 수동 매핑 화면 표시
- * - 요약 카드(총 수입/총 지출/합계) 및 거래 목록 표 렌더링
- * - localStorage 영속화 및 전체 삭제
- */
-(function (global) {
+
+(function () {
   'use strict';
 
-  const Ledger = (global.Ledger = global.Ledger || {});
+  // ==========================================
+  // 1. 기본 설정
+  // ==========================================
 
-  // 화면 상태
-  let entries = [];
-  let pendingMappingQueue = [];
+  const Ledger = window.Ledger;
 
-  // DOM 요소 참조
-  const el = {};
-
-  /**
-   * 숫자를 "12,000원" 형식으로 변환
-   */
-  function formatCurrency(amount) {
-    return Number(amount || 0).toLocaleString('ko-KR') + '원';
+  if (
+    !Ledger ||
+    !Ledger.storage ||
+    typeof Ledger.parseTableRows !== 'function'
+  ) {
+    console.error('Ledger 모듈을 불러오지 못했습니다.');
+    return;
   }
 
-  /**
-   * 파일 확장자(소문자) 추출
-   */
-  function getExtension(fileName) {
-    const idx = fileName.lastIndexOf('.');
-    return idx >= 0 ? fileName.slice(idx).toLowerCase() : '';
+  const STORAGE = Ledger.storage;
+
+  let entries = STORAGE.loadEntries();
+  let pendingMappings = [];
+  let currentMapping = null;
+  let searchKeyword = '';
+  let filterType = 'all';
+
+  const uploadedFiles = new Set();
+
+  // ==========================================
+  // 2. HTML 요소 연결
+  // ==========================================
+
+  const elements = {
+    clearAllBtn: document.getElementById('clearAllBtn'),
+
+    totalIncome: document.getElementById('totalIncome'),
+    totalExpense: document.getElementById('totalExpense'),
+    netTotal: document.getElementById('netTotal'),
+
+    dropZone: document.getElementById('dropZone'),
+    fileSelectBtn: document.getElementById('fileSelectBtn'),
+    fileInput: document.getElementById('fileInput'),
+
+    statusMessage: document.getElementById('statusMessage'),
+
+    manualMappingSection:
+      document.getElementById('manualMappingSection'),
+
+    mappingDescription:
+      document.getElementById('mappingDescription'),
+
+    headerRowSelect:
+      document.getElementById('headerRowSelect'),
+
+    mapDateSelect:
+      document.getElementById('mapDateSelect'),
+
+    mapDescSelect:
+      document.getElementById('mapDescSelect'),
+
+    mapIncomeSelect:
+      document.getElementById('mapIncomeSelect'),
+
+    mapExpenseSelect:
+      document.getElementById('mapExpenseSelect'),
+
+    mappingError:
+      document.getElementById('mappingError'),
+
+    applyMappingBtn:
+      document.getElementById('applyMappingBtn'),
+
+    skipMappingBtn:
+      document.getElementById('skipMappingBtn'),
+
+    mappingPreviewTable:
+      document.getElementById('mappingPreviewTable'),
+
+    entryCount:
+      document.getElementById('entryCount'),
+
+    ledgerTableBody:
+      document.getElementById('ledgerTableBody')
+  };
+
+  // ==========================================
+  // 3. 공통 함수
+  // ==========================================
+
+  function formatMoney(value) {
+    return Number(value || 0).toLocaleString('ko-KR') + '원';
   }
 
-  /**
-   * 상태 안내 메시지 표시
-   */
-  function showStatus(messages, isError) {
-    if (!messages || messages.length === 0) {
-      el.statusMessage.hidden = true;
-      el.statusMessage.textContent = '';
-      el.statusMessage.classList.remove('is-error');
+  function showStatus(message, type = 'info') {
+    if (!elements.statusMessage) return;
+
+    elements.statusMessage.textContent = message;
+    elements.statusMessage.dataset.type = type;
+  }
+
+  function escapeHTML(value) {
+    return String(value ?? '').replace(
+      /[&<>"']/g,
+      character => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#039;'
+      })[character]
+    );
+  }
+
+  function makeFileKey(file) {
+    return [
+      file.name,
+      file.size,
+      file.lastModified
+    ].join('_');
+  }
+
+  function refreshEntries() {
+    entries = STORAGE.loadEntries();
+  }
+
+  // ==========================================
+  // 4. 거래 합계 계산
+  // ==========================================
+
+  function renderSummary() {
+    const income = entries.reduce(
+      (sum, entry) => sum + Number(entry.income || 0),
+      0
+    );
+
+    const expense = entries.reduce(
+      (sum, entry) => sum + Number(entry.expense || 0),
+      0
+    );
+
+    const balance = income - expense;
+
+    if (elements.totalIncome) {
+      elements.totalIncome.textContent = formatMoney(income);
+    }
+
+    if (elements.totalExpense) {
+      elements.totalExpense.textContent = formatMoney(expense);
+    }
+
+    if (elements.netTotal) {
+      elements.netTotal.textContent = formatMoney(balance);
+    }
+  }
+
+  // ==========================================
+  // 5. 검색 및 필터 UI 생성
+  // ==========================================
+
+  function createFilterUI() {
+    if (document.getElementById('ledgerFilterArea')) {
       return;
     }
 
-    el.statusMessage.textContent = Array.isArray(messages) ? messages.join('\n') : messages;
-    el.statusMessage.classList.toggle('is-error', Boolean(isError));
-    el.statusMessage.hidden = false;
+    const table = elements.ledgerTableBody?.closest('table');
+
+    if (!table) return;
+
+    const area = document.createElement('div');
+    area.id = 'ledgerFilterArea';
+
+    area.innerHTML = `
+      <div style="
+        display:flex;
+        flex-wrap:wrap;
+        gap:8px;
+        margin:16px 0;
+      ">
+        <input
+          id="ledgerSearch"
+          type="search"
+          placeholder="거래 내용 검색"
+          style="padding:8px;flex:1;min-width:150px;"
+        />
+
+        <select id="ledgerTypeFilter" style="padding:8px;">
+          <option value="all">전체 거래</option>
+          <option value="income">수입</option>
+          <option value="expense">지출</option>
+          <option value="bank">은행</option>
+          <option value="card">카드</option>
+        </select>
+
+        <input
+          id="ledgerStartDate"
+          type="date"
+          aria-label="시작 날짜"
+          style="padding:8px;"
+        />
+
+        <input
+          id="ledgerEndDate"
+          type="date"
+          aria-label="종료 날짜"
+          style="padding:8px;"
+        />
+      </div>
+    `;
+
+    table.parentNode.insertBefore(area, table);
+
+    area.querySelector('#ledgerSearch').addEventListener(
+      'input',
+      event => {
+        searchKeyword = event.target.value.toLowerCase();
+        renderLedger();
+      }
+    );
+
+    area.querySelector('#ledgerTypeFilter').addEventListener(
+      'change',
+      event => {
+        filterType = event.target.value;
+        renderLedger();
+      }
+    );
+
+    area.querySelector('#ledgerStartDate').addEventListener(
+      'change',
+      renderLedger
+    );
+
+    area.querySelector('#ledgerEndDate').addEventListener(
+      'change',
+      renderLedger
+    );
   }
 
-  /**
-   * 거래 목록을 최신 날짜가 위로 오도록 정렬하여 반환
-   */
-  function getSortedEntries(list) {
-    return list
-      .map((item, idx) => ({ item, idx }))
-      .sort((a, b) => {
-        if (a.item.date !== b.item.date) {
-          return b.item.date.localeCompare(a.item.date);
-        }
-        return a.idx - b.idx;
-      })
-      .map((wrapped) => wrapped.item);
-  }
+  // ==========================================
+  // 6. 거래 목록 표시
+  // ==========================================
 
-  /**
-   * 요약 카드 3개 및 거래 목록 표 렌더링
-   */
   function renderLedger() {
-    let totalIncome = 0;
-    let totalExpense = 0;
+    if (!elements.ledgerTableBody) return;
 
-    for (let i = 0; i < entries.length; i += 1) {
-      totalIncome += entries[i].income;
-      totalExpense += entries[i].expense;
+    const area = document.getElementById('ledgerFilterArea');
+
+    const startDate = area?.querySelector('#ledgerStartDate')?.value || '';
+    const endDate = area?.querySelector('#ledgerEndDate')?.value || '';
+
+    const filtered = entries.filter(entry => {
+      const text = (
+        entry.description + ' ' +
+        entry.source
+      ).toLowerCase();
+
+      if (
+        searchKeyword &&
+        !text.includes(searchKeyword)
+      ) {
+        return false;
+      }
+
+      if (
+        filterType === 'income' &&
+        entry.income <= 0
+      ) {
+        return false;
+      }
+
+      if (
+        filterType === 'expense' &&
+        entry.expense <= 0
+      ) {
+        return false;
+      }
+
+      if (
+        filterType === 'bank' &&
+        entry.sourceType !== 'bank'
+      ) {
+        return false;
+      }
+
+      if (
+        filterType === 'card' &&
+        entry.sourceType !== 'card'
+      ) {
+        return false;
+      }
+
+      const normalizedDate = Ledger.normalizeDate(entry.date);
+
+      if (startDate && normalizedDate < startDate) {
+        return false;
+      }
+
+      if (endDate && normalizedDate > endDate) {
+        return false;
+      }
+
+      return true;
+    });
+
+    filtered.sort((a, b) => {
+      return String(b.date).localeCompare(String(a.date));
+    });
+
+    elements.ledgerTableBody.innerHTML = '';
+
+    filtered.forEach(entry => {
+      const row = document.createElement('tr');
+
+      const sourceLabel =
+        entry.sourceType === 'card'
+          ? '카드'
+          : '은행';
+
+      row.innerHTML = `
+        <td>${escapeHTML(entry.date)}</td>
+
+        <td>${escapeHTML(entry.description)}</td>
+
+        <td>${entry.income > 0
+          ? formatMoney(entry.income)
+          : '-'
+        }</td>
+
+        <td>${entry.expense > 0
+          ? formatMoney(entry.expense)
+          : '-'
+        }</td>
+
+        <td>
+          ${escapeHTML(sourceLabel)}
+          <br>
+          <small>${escapeHTML(entry.source)}</small>
+          <br>
+          <button
+            type="button"
+            data-action="edit"
+            data-id="${escapeHTML(entry.id)}"
+          >수정</button>
+
+          <button
+            type="button"
+            data-action="delete"
+            data-id="${escapeHTML(entry.id)}"
+          >삭제</button>
+        </td>
+      `;
+
+      elements.ledgerTableBody.appendChild(row);
+    });
+
+    if (elements.entryCount) {
+      elements.entryCount.textContent =
+        filtered.length + '건';
     }
-
-    const netTotal = totalIncome - totalExpense;
-
-    el.totalIncome.textContent = formatCurrency(totalIncome);
-    el.totalExpense.textContent = formatCurrency(totalExpense);
-    el.netTotal.textContent = formatCurrency(netTotal);
-
-    el.netTotal.classList.remove('income', 'expense');
-    if (netTotal > 0) {
-      el.netTotal.classList.add('income');
-    } else if (netTotal < 0) {
-      el.netTotal.classList.add('expense');
-    }
-
-    el.entryCount.textContent = '총 ' + entries.length.toLocaleString('ko-KR') + '건';
-
-    // 테이블 본문 초기화 후 재렌더링
-    el.ledgerTableBody.textContent = '';
-
-    if (entries.length === 0) {
-      const tr = document.createElement('tr');
-      tr.className = 'empty-row';
-      const td = document.createElement('td');
-      td.colSpan = 5;
-      td.textContent = '등록된 거래내역이 없습니다. 위에서 .xlsx 또는 .csv 파일을 올려주세요.';
-      tr.appendChild(td);
-      el.ledgerTableBody.appendChild(tr);
-      return;
-    }
-
-    const sorted = getSortedEntries(entries);
-    const fragment = document.createDocumentFragment();
-
-    for (let i = 0; i < sorted.length; i += 1) {
-      const item = sorted[i];
-      const tr = document.createElement('tr');
-
-      const tdDate = document.createElement('td');
-      tdDate.className = 'col-date';
-      tdDate.textContent = item.date;
-
-      const tdDesc = document.createElement('td');
-      tdDesc.className = 'col-desc';
-      tdDesc.textContent = item.description;
-
-      const tdIncome = document.createElement('td');
-      tdIncome.className = 'amount income';
-      tdIncome.textContent = item.income !== 0 ? formatCurrency(item.income) : '';
-
-      const tdExpense = document.createElement('td');
-      tdExpense.className = 'amount expense';
-      tdExpense.textContent = item.expense !== 0 ? formatCurrency(item.expense) : '';
-
-      const tdSource = document.createElement('td');
-      tdSource.className = 'col-source';
-      tdSource.textContent = item.source;
-
-      tr.appendChild(tdDate);
-      tr.appendChild(tdDesc);
-      tr.appendChild(tdIncome);
-      tr.appendChild(tdExpense);
-      tr.appendChild(tdSource);
-      fragment.appendChild(tr);
-    }
-
-    el.ledgerTableBody.appendChild(fragment);
   }
 
-  /**
-   * 거래내역 추가 후 저장 및 화면 갱신
-   */
-  function appendEntries(newEntries) {
-    if (!newEntries || newEntries.length === 0) {
-      return;
-    }
-    entries = entries.concat(newEntries);
-    const saved = Ledger.storage.saveEntries(entries);
+  // ==========================================
+  // 7. 화면 전체 갱신
+  // ==========================================
+
+  function renderAll() {
+    refreshEntries();
+    renderSummary();
     renderLedger();
-
-    if (!saved) {
-      showStatus('브라우저 저장 공간(localStorage)이 부족해 새로고침 시 유지되지 않을 수 있습니다.', true);
-    }
   }
 
-  /**
-   * 수동 컬럼 매핑 화면의 열 선택 드롭다운 채우기
-   */
-  function populateColumnSelects(rows, headerIndex, suggestedMapping) {
-    let maxCols = 0;
-    const scanLimit = Math.min(rows.length, 20);
-    for (let i = 0; i < scanLimit; i += 1) {
-      if (rows[i].length > maxCols) {
-        maxCols = rows[i].length;
-      }
+  // ==========================================
+  // 8. 파일 읽기
+  // ==========================================
+
+  async function readFile(file) {
+    const extension = file.name
+      .split('.')
+      .pop()
+      .toLowerCase();
+
+    if (extension === 'csv') {
+      return Ledger.readCsvFile(file);
     }
 
-    const headerRow = headerIndex >= 0 && rows[headerIndex] ? rows[headerIndex] : [];
-    const selects = [
-      { element: el.mapDateSelect, defaultIndex: suggestedMapping.date, emptyLabel: '선택 안 함' },
-      { element: el.mapDescSelect, defaultIndex: suggestedMapping.description, emptyLabel: '선택 안 함' },
-      { element: el.mapIncomeSelect, defaultIndex: suggestedMapping.income, emptyLabel: '없음' },
-      { element: el.mapExpenseSelect, defaultIndex: suggestedMapping.expense, emptyLabel: '없음' }
-    ];
-
-    for (let s = 0; s < selects.length; s += 1) {
-      const cfg = selects[s];
-      const selectEl = cfg.element;
-      selectEl.textContent = '';
-
-      const noneOption = document.createElement('option');
-      noneOption.value = '-1';
-      noneOption.textContent = cfg.emptyLabel;
-      selectEl.appendChild(noneOption);
-
-      for (let col = 0; col < maxCols; col += 1) {
-        const option = document.createElement('option');
-        option.value = String(col);
-        const headerText = String(headerRow[col] || '').trim();
-        option.textContent = headerText ? (col + 1) + '열: ' + headerText : (col + 1) + '열';
-        selectEl.appendChild(option);
-      }
-
-      if (cfg.defaultIndex >= 0 && cfg.defaultIndex < maxCols) {
-        selectEl.value = String(cfg.defaultIndex);
-      } else {
-        selectEl.value = '-1';
-      }
+    if (extension === 'xlsx') {
+      return Ledger.readXlsxFile(file);
     }
+
+    if (extension === 'xls') {
+      throw new Error(
+        '구형 XLS 파일은 현재 지원하지 않습니다. XLSX 또는 CSV로 저장해 주세요.'
+      );
+    }
+
+    throw new Error(
+      '지원하지 않는 파일 형식입니다.'
+    );
   }
 
-  /**
-   * 수동 컬럼 매핑용 파일 앞부분 미리보기 표 렌더링
-   */
-  function renderMappingPreview(rows, selectedHeaderIndex) {
-    el.mappingPreviewTable.textContent = '';
-    const previewCount = Math.min(rows.length, 8);
-    let maxCols = 0;
+  // ==========================================
+  // 9. 파일 업로드 처리
+  // ==========================================
 
-    for (let i = 0; i < previewCount; i += 1) {
-      if (rows[i].length > maxCols) {
-        maxCols = rows[i].length;
-      }
-    }
-
-    const thead = document.createElement('thead');
-    const headRow = document.createElement('tr');
-    const rowNumTh = document.createElement('th');
-    rowNumTh.textContent = '행';
-    headRow.appendChild(rowNumTh);
-
-    for (let c = 0; c < maxCols; c += 1) {
-      const th = document.createElement('th');
-      th.textContent = (c + 1) + '열';
-      headRow.appendChild(th);
-    }
-    thead.appendChild(headRow);
-    el.mappingPreviewTable.appendChild(thead);
-
-    const tbody = document.createElement('tbody');
-    for (let r = 0; r < previewCount; r += 1) {
-      const tr = document.createElement('tr');
-      if (r === selectedHeaderIndex) {
-        tr.className = 'is-header-row';
-      }
-
-      const tdIndex = document.createElement('td');
-      tdIndex.textContent = String(r + 1);
-      tr.appendChild(tdIndex);
-
-      for (let c = 0; c < maxCols; c += 1) {
-        const td = document.createElement('td');
-        const val = String(rows[r][c] || '').trim();
-        td.textContent = val.length > 24 ? val.slice(0, 24) + '...' : val;
-        tr.appendChild(td);
-      }
-      tbody.appendChild(tr);
-    }
-
-    el.mappingPreviewTable.appendChild(tbody);
-  }
-
-  /**
-   * 대기열의 다음 파일에 대한 수동 매핑 화면 표시
-   */
-  function showNextManualMapping() {
-    if (pendingMappingQueue.length === 0) {
-      el.manualMappingSection.hidden = true;
-      el.mappingError.hidden = true;
-      return;
-    }
-
-    const task = pendingMappingQueue[0];
-    const remainingText =
-      pendingMappingQueue.length > 1 ? ' (대기 ' + pendingMappingQueue.length + '건)' : '';
-
-    el.mappingDescription.textContent =
-      '"' + task.source + '" 파일의 열을 자동으로 인식하지 못했습니다. 각 항목에 해당하는 열을 선택해 주세요.' + remainingText;
-    el.mappingError.hidden = true;
-
-    // 제목 줄 드롭다운 구성 (앞쪽 20줄)
-    el.headerRowSelect.textContent = '';
-    const noHeaderOpt = document.createElement('option');
-    noHeaderOpt.value = '-1';
-    noHeaderOpt.textContent = '제목 줄 없음 (1행부터 데이터)';
-    el.headerRowSelect.appendChild(noHeaderOpt);
-
-    const rowLimit = Math.min(task.rows.length, 20);
-    for (let i = 0; i < rowLimit; i += 1) {
-      const opt = document.createElement('option');
-      opt.value = String(i);
-      const summary = task.rows[i]
-        .map((cell) => String(cell || '').trim())
-        .filter(Boolean)
-        .slice(0, 4)
-        .join(' | ');
-      opt.textContent = (i + 1) + '행: ' + (summary.length > 45 ? summary.slice(0, 45) + '...' : summary);
-      el.headerRowSelect.appendChild(opt);
-    }
-
-    el.headerRowSelect.value = String(task.suggestedHeaderIndex);
-    populateColumnSelects(task.rows, task.suggestedHeaderIndex, task.suggestedMapping);
-    renderMappingPreview(task.rows, task.suggestedHeaderIndex);
-
-    el.manualMappingSection.hidden = false;
-  }
-
-  /**
-   * 수동 매핑에서 제목 줄 변경 시 열 이름과 미리보기 갱신
-   */
-  function handleHeaderRowChange() {
-    if (pendingMappingQueue.length === 0) {
-      return;
-    }
-    const task = pendingMappingQueue[0];
-    const selectedHeaderIndex = Number(el.headerRowSelect.value);
-    const currentMapping = {
-      date: Number(el.mapDateSelect.value),
-      description: Number(el.mapDescSelect.value),
-      income: Number(el.mapIncomeSelect.value),
-      expense: Number(el.mapExpenseSelect.value)
-    };
-    populateColumnSelects(task.rows, selectedHeaderIndex, currentMapping);
-    renderMappingPreview(task.rows, selectedHeaderIndex);
-  }
-
-  /**
-   * 수동 매핑 적용 버튼 처리
-   */
-  function handleApplyManualMapping() {
-    if (pendingMappingQueue.length === 0) {
-      return;
-    }
-
-    const task = pendingMappingQueue[0];
-    const headerIndex = Number(el.headerRowSelect.value);
-    const mapping = {
-      date: Number(el.mapDateSelect.value),
-      description: Number(el.mapDescSelect.value),
-      income: Number(el.mapIncomeSelect.value),
-      expense: Number(el.mapExpenseSelect.value)
-    };
-
-    if (mapping.date < 0 || mapping.description < 0) {
-      el.mappingError.textContent = '날짜 열과 내용 열은 반드시 선택해야 합니다.';
-      el.mappingError.hidden = false;
-      return;
-    }
-
-    if (mapping.income < 0 && mapping.expense < 0) {
-      el.mappingError.textContent = '입금 또는 출금 열 중 하나 이상을 선택해 주세요.';
-      el.mappingError.hidden = false;
-      return;
-    }
-
-    const extracted = Ledger.extractTransactions(task.rows, headerIndex, mapping, task.source);
-    if (extracted.length === 0) {
-      el.mappingError.textContent = '선택한 열에서 유효한 거래내역(날짜 형식 포함)을 찾지 못했습니다. 열 선택을 다시 확인해 주세요.';
-      el.mappingError.hidden = false;
-      return;
-    }
-
-    appendEntries(extracted);
-    pendingMappingQueue.shift();
-    showStatus('"' + task.source + '"에서 ' + extracted.length + '건의 거래내역을 추가했습니다.', false);
-    showNextManualMapping();
-  }
-
-  /**
-   * 수동 매핑 건너뛰기 버튼 처리
-   */
-  function handleSkipManualMapping() {
-    if (pendingMappingQueue.length === 0) {
-      return;
-    }
-    const skipped = pendingMappingQueue.shift();
-    showStatus('"' + skipped.source + '" 파일 반영을 건너뛰었습니다.', false);
-    showNextManualMapping();
-  }
-
-  /**
-   * 업로드된 파일 목록 순차 처리
-   */
   async function handleFiles(fileList) {
     const files = Array.from(fileList || []);
-    if (files.length === 0) {
-      return;
-    }
 
-    const notices = [];
-    let hasError = false;
-    let addedCount = 0;
-    let processedFileCount = 0;
+    if (files.length === 0) return;
 
-    for (let i = 0; i < files.length; i += 1) {
-      const file = files[i];
-      const ext = getExtension(file.name);
+    let successCount = 0;
+    let failedCount = 0;
 
-      if (ext === '.xls') {
-        notices.push(file.name + ': 엑셀에서 .xlsx로 다시 저장한 뒤 올려주세요.');
-        hasError = true;
-        continue;
-      }
+    showStatus('파일을 분석하고 있습니다.');
 
-      if (ext !== '.xlsx' && ext !== '.csv') {
-        notices.push(file.name + ': .xlsx 또는 .csv 파일만 지원합니다.');
-        hasError = true;
+    for (const file of files) {
+      const fileKey = makeFileKey(file);
+
+      if (uploadedFiles.has(fileKey)) {
+        showStatus(
+          file.name + ' 파일은 이미 업로드한 파일입니다.',
+          'warning'
+        );
         continue;
       }
 
       try {
-        const rows =
-          ext === '.xlsx'
-            ? await Ledger.readXlsxFile(file)
-            : await Ledger.readCsvFile(file);
+        const rows = await readFile(file);
 
-        const parsed = Ledger.parseTableRows(rows, file.name);
+        const result = Ledger.parseTableRows(
+          rows,
+          file.name
+        );
 
-        if (parsed.status === 'empty') {
-          notices.push(file.name + ': 읽을 수 있는 데이터가 없습니다.');
-          hasError = true;
-        } else if (parsed.status === 'needs_mapping') {
-          pendingMappingQueue.push(parsed);
-          notices.push(file.name + ': 열 이름을 자동으로 찾지 못해 아래에서 직접 지정이 필요합니다.');
-        } else if (parsed.entries.length === 0) {
-          notices.push(file.name + ': 유효한 거래내역 행이 없습니다.');
-          hasError = true;
+        if (result.status === 'ok') {
+          const saved = saveImportedEntries(result.entries);
+
+          if (saved) {
+            uploadedFiles.add(fileKey);
+            successCount++;
+          } else {
+            failedCount++;
+          }
+
+        } else if (result.status === 'needs_mapping') {
+          pendingMappings.push({
+            file,
+            fileKey,
+            rows,
+            source: file.name,
+            suggestedHeaderIndex: result.suggestedHeaderIndex,
+            suggestedMapping: result.suggestedMapping || {}
+          });
+
         } else {
-          appendEntries(parsed.entries);
-          addedCount += parsed.entries.length;
-          processedFileCount += 1;
+          failedCount++;
         }
-      } catch (err) {
-        notices.push(file.name + ': ' + (err && err.message ? err.message : '파일을 읽는 중 오류가 발생했습니다.'));
-        hasError = true;
+
+      } catch (error) {
+        console.error(file.name, error);
+        failedCount++;
+
+        showStatus(
+          file.name + ': ' + error.message,
+          'error'
+        );
       }
     }
 
-    if (processedFileCount > 0) {
-      notices.unshift(
-        processedFileCount + '개 파일에서 ' + addedCount.toLocaleString('ko-KR') + '건의 거래내역을 불러왔습니다.'
+    renderAll();
+    showNextMapping();
+
+    if (!currentMapping) {
+      showStatus(
+        `업로드 완료: ${successCount}개 파일 처리, ${failedCount}개 파일 실패`,
+        failedCount ? 'warning' : 'success'
+      );
+    } else {
+      showStatus(
+        '자동 분석이 어려운 파일의 열을 지정해 주세요.',
+        'warning'
       );
     }
-
-    showStatus(notices, hasError && processedFileCount === 0);
-    showNextManualMapping();
   }
 
-  /**
-   * 전체 삭제 버튼 처리
-   */
-  function handleClearAll() {
-    if (entries.length === 0 && pendingMappingQueue.length === 0) {
-      showStatus('삭제할 거래내역이 없습니다.', false);
+  // ==========================================
+  // 10. 거래 저장
+  // ==========================================
+
+  function saveImportedEntries(importedEntries) {
+    if (!Array.isArray(importedEntries)) {
+      return false;
+    }
+
+    const current = STORAGE.loadEntries();
+
+    // 기존 ID와 동일한 거래만 중복 제외
+    const existingIds = new Set(
+      current.map(entry => entry.id)
+    );
+
+    const newEntries = importedEntries.filter(entry => {
+      return !existingIds.has(entry.id);
+    });
+
+    if (newEntries.length === 0) {
+      return true;
+    }
+
+    const success = STORAGE.saveEntries([
+      ...current,
+      ...newEntries
+    ]);
+
+    if (!success) {
+      showStatus(
+        '저장에 실패했습니다. 브라우저 저장 공간을 확인해 주세요.',
+        'error'
+      );
+
+      return false;
+    }
+
+    return true;
+  }
+
+  // ==========================================
+  // 11. 수동 매핑 화면
+  // ==========================================
+
+  function showNextMapping() {
+    if (currentMapping || pendingMappings.length === 0) {
+      if (
+        !currentMapping &&
+        pendingMappings.length === 0 &&
+        elements.manualMappingSection
+      ) {
+        elements.manualMappingSection.hidden = true;
+      }
+
       return;
     }
 
-    const confirmed = global.confirm('저장된 거래내역을 모두 삭제하시겠습니까?');
-    if (!confirmed) {
+    currentMapping = pendingMappings.shift();
+
+    renderMappingForm(currentMapping);
+  }
+
+  function renderMappingForm(mappingData) {
+    const section = elements.manualMappingSection;
+
+    if (!section) return;
+
+    section.hidden = false;
+
+    if (elements.mappingDescription) {
+      elements.mappingDescription.textContent =
+        mappingData.source +
+        ' 파일의 날짜, 내용, 수입, 지출 열을 지정해 주세요.';
+    }
+
+    const rows = mappingData.rows;
+    const suggestedHeader = Number(
+      mappingData.suggestedHeaderIndex ?? 0
+    );
+
+    const headerSelect = elements.headerRowSelect;
+
+    headerSelect.innerHTML = '';
+
+    rows.slice(0, 20).forEach((row, index) => {
+      const option = document.createElement('option');
+
+      option.value = String(index);
+      option.textContent =
+        ` ${index + 1}행: ` +
+        row.slice(0, 5).join(' / ');
+
+      headerSelect.appendChild(option);
+    });
+
+    headerSelect.value = String(suggestedHeader);
+
+    updateMappingColumns(
+      mappingData.suggestedMapping
+    );
+
+    headerSelect.onchange = () => {
+      updateMappingColumns({});
+      renderMappingPreview();
+    };
+
+    renderMappingPreview();
+  }
+
+  function updateMappingColumns(suggested = {}) {
+    const rows = currentMapping.rows;
+    const headerIndex = Number(elements.headerRowSelect.value);
+    const headers = rows[headerIndex] || [];
+
+    const selects = [
+      elements.mapDateSelect,
+      elements.mapDescSelect,
+      elements.mapIncomeSelect,
+      elements.mapExpenseSelect
+    ];
+
+    selects.forEach(select => {
+      if (!select) return;
+
+      select.innerHTML = '';
+
+      const emptyOption = document.createElement('option');
+      emptyOption.value = '';
+      emptyOption.textContent = '선택 안 함';
+
+      select.appendChild(emptyOption);
+
+      headers.forEach((header, index) => {
+        const option = document.createElement('option');
+
+        option.value = String(index);
+        option.textContent =
+          `${index + 1}. ${cleanValue(header)}`;
+
+        select.appendChild(option);
+      });
+    });
+
+    setSelectValue(elements.mapDateSelect, suggested.date);
+    setSelectValue(elements.mapDescSelect, suggested.description);
+    setSelectValue(elements.mapIncomeSelect, suggested.income);
+    setSelectValue(elements.mapExpenseSelect, suggested.expense);
+  }
+
+  function setSelectValue(select, value) {
+    if (!select || value === null || value === undefined) return;
+
+    const option = Array.from(select.options).find(
+      item => item.value === String(value)
+    );
+
+    if (option) {
+      select.value = String(value);
+    }
+  }
+
+  function cleanValue(value) {
+    return String(value ?? '').trim();
+  }
+
+  // ==========================================
+  // 12. 미리보기
+  // ==========================================
+
+  function renderMappingPreview() {
+    if (!elements.mappingPreviewTable || !currentMapping) {
       return;
     }
 
-    entries = [];
-    pendingMappingQueue = [];
-    Ledger.storage.clearEntries();
-    renderLedger();
-    showNextManualMapping();
-    showStatus('모든 거래내역을 삭제했습니다.', false);
+    const rows = currentMapping.rows;
+    const headerIndex = Number(elements.headerRowSelect.value);
+
+    const previewRows = rows.slice(
+      headerIndex,
+      headerIndex + 5
+    );
+
+    const table = elements.mappingPreviewTable;
+
+    table.innerHTML = '';
+
+    previewRows.forEach(row => {
+      const tr = document.createElement('tr');
+
+      row.forEach(cell => {
+        const td = document.createElement('td');
+        td.textContent = cleanValue(cell);
+        tr.appendChild(td);
+      });
+
+      table.appendChild(tr);
+    });
   }
 
-  /**
-   * 초기화 및 이벤트 바인딩
-   */
-  function init() {
-    el.totalIncome = document.getElementById('totalIncome');
-    el.totalExpense = document.getElementById('totalExpense');
-    el.netTotal = document.getElementById('netTotal');
-    el.entryCount = document.getElementById('entryCount');
-    el.ledgerTableBody = document.getElementById('ledgerTableBody');
-    el.dropZone = document.getElementById('dropZone');
-    el.fileSelectBtn = document.getElementById('fileSelectBtn');
-    el.fileInput = document.getElementById('fileInput');
-    el.statusMessage = document.getElementById('statusMessage');
-    el.clearAllBtn = document.getElementById('clearAllBtn');
+  // ==========================================
+  // 13. 수동 매핑 적용
+  // ==========================================
 
-    el.manualMappingSection = document.getElementById('manualMappingSection');
-    el.mappingDescription = document.getElementById('mappingDescription');
-    el.headerRowSelect = document.getElementById('headerRowSelect');
-    el.mapDateSelect = document.getElementById('mapDateSelect');
-    el.mapDescSelect = document.getElementById('mapDescSelect');
-    el.mapIncomeSelect = document.getElementById('mapIncomeSelect');
-    el.mapExpenseSelect = document.getElementById('mapExpenseSelect');
-    el.mappingError = document.getElementById('mappingError');
-    el.applyMappingBtn = document.getElementById('applyMappingBtn');
-    el.skipMappingBtn = document.getElementById('skipMappingBtn');
-    el.mappingPreviewTable = document.getElementById('mappingPreviewTable');
+  function applyManualMapping() {
+    if (!currentMapping) return;
 
-    // 저장된 데이터 복원
-    entries = Ledger.storage.loadEntries();
-    renderLedger();
+    const headerIndex = Number(elements.headerRowSelect.value);
 
-    // 파일 선택 버튼
-    el.fileSelectBtn.addEventListener('click', function () {
-      el.fileInput.click();
-    });
+    const mapping = {
+      date: getSelectIndex(elements.mapDateSelect),
+      description: getSelectIndex(elements.mapDescSelect),
+      income: getSelectIndex(elements.mapIncomeSelect),
+      expense: getSelectIndex(elements.mapExpenseSelect)
+    };
 
-    el.fileInput.addEventListener('change', function (event) {
-      handleFiles(event.target.files);
-      // 같은 파일을 다시 선택할 수 있도록 값 초기화
-      el.fileInput.value = '';
-    });
-
-    // 드래그 앤 드롭 이벤트
-    el.dropZone.addEventListener('dragover', function (event) {
-      event.preventDefault();
-      el.dropZone.classList.add('is-dragover');
-    });
-
-    el.dropZone.addEventListener('dragleave', function (event) {
-      if (!el.dropZone.contains(event.relatedTarget)) {
-        el.dropZone.classList.remove('is-dragover');
+    if (
+      mapping.date === null ||
+      mapping.description === null ||
+      (
+        mapping.income === null &&
+        mapping.expense === null
+      )
+    ) {
+      if (elements.mappingError) {
+        elements.mappingError.textContent =
+          '날짜, 거래 내용, 수입 또는 지출 열을 지정해 주세요.';
       }
-    });
 
-    el.dropZone.addEventListener('drop', function (event) {
-      event.preventDefault();
-      el.dropZone.classList.remove('is-dragover');
-      if (event.dataTransfer && event.dataTransfer.files) {
-        handleFiles(event.dataTransfer.files);
+      return;
+    }
+
+    const result = Ledger.extractTransactions(
+      currentMapping.rows,
+      headerIndex,
+      mapping,
+      currentMapping.source
+    );
+
+    if (result.length === 0) {
+      if (elements.mappingError) {
+        elements.mappingError.textContent =
+          '거래내역을 찾지 못했습니다. 열 선택을 확인해 주세요.';
       }
+
+      return;
+    }
+
+    const saved = saveImportedEntries(result);
+
+    if (!saved) return;
+
+    uploadedFiles.add(currentMapping.fileKey);
+
+    currentMapping = null;
+
+    if (elements.mappingError) {
+      elements.mappingError.textContent = '';
+    }
+
+    if (elements.manualMappingSection) {
+      elements.manualMappingSection.hidden = true;
+    }
+
+    renderAll();
+
+    showNextMapping();
+
+    showStatus(
+      '수동 매핑 거래내역이 저장되었습니다.',
+      'success'
+    );
+  }
+
+  function getSelectIndex(select) {
+    if (!select || select.value === '') {
+      return null;
+    }
+
+    const value = Number(select.value);
+
+    return Number.isInteger(value) ? value : null;
+  }
+
+  // ==========================================
+  // 14. 수동 매핑 건너뛰기
+  // ==========================================
+
+  function skipManualMapping() {
+    if (!currentMapping) return;
+
+    currentMapping = null;
+
+    if (elements.manualMappingSection) {
+      elements.manualMappingSection.hidden = true;
+    }
+
+    showNextMapping();
+
+    showStatus(
+      '선택한 파일의 수동 매핑을 건너뛰었습니다.',
+      'info'
+    );
+  }
+
+  // ==========================================
+  // 15. 거래 수정
+  // ==========================================
+
+  function editEntry(id) {
+    const entry = entries.find(item => item.id === id);
+
+    if (!entry) return;
+
+    const date = prompt(
+      '거래 날짜를 입력하세요. (YYYY-MM-DD)',
+      entry.date
+    );
+
+    if (date === null) return;
+
+    const description = prompt(
+      '거래 내용을 입력하세요.',
+      entry.description
+    );
+
+    if (description === null) return;
+
+    const income = prompt(
+      '수입 금액을 입력하세요.',
+      String(entry.income)
+    );
+
+    if (income === null) return;
+
+    const expense = prompt(
+      '지출 금액을 입력하세요.',
+      String(entry.expense)
+    );
+
+    if (expense === null) return;
+
+    const normalizedDate = Ledger.normalizeDate(date);
+
+    const incomeNumber = Ledger.normalizeAmount(income);
+    const expenseNumber = Ledger.normalizeAmount(expense);
+
+    if (
+      !normalizedDate ||
+      !description.trim() ||
+      incomeNumber < 0 ||
+      expenseNumber < 0 ||
+      (incomeNumber === 0 && expenseNumber === 0)
+    ) {
+      alert('입력값을 확인해 주세요.');
+      return;
+    }
+
+    const success = STORAGE.updateEntry(id, {
+      date: normalizedDate,
+      description: description.trim(),
+      income: incomeNumber,
+      expense: expenseNumber
     });
 
-    // 키보드 접근성 (Enter/Space로 파일 선택 열기)
-    el.dropZone.addEventListener('keydown', function (event) {
-      if (event.target === el.dropZone && (event.key === 'Enter' || event.key === ' ')) {
+    if (success) {
+      renderAll();
+      showStatus('거래가 수정되었습니다.', 'success');
+    } else {
+      alert('거래 수정에 실패했습니다.');
+    }
+  }
+
+  // ==========================================
+  // 16. 거래 삭제
+  // ==========================================
+
+  function deleteEntry(id) {
+    const confirmed = confirm(
+      '이 거래내역을 삭제하시겠습니까?'
+    );
+
+    if (!confirmed) return;
+
+    const success = STORAGE.deleteEntry(id);
+
+    if (success) {
+      renderAll();
+      showStatus('거래가 삭제되었습니다.', 'success');
+    } else {
+      alert('거래 삭제에 실패했습니다.');
+    }
+  }
+
+  // ==========================================
+  // 17. 거래 목록 버튼 이벤트
+  // ==========================================
+
+  function handleTableClick(event) {
+    const button = event.target.closest('button[data-action]');
+
+    if (!button) return;
+
+    const id = button.dataset.id;
+    const action = button.dataset.action;
+
+    if (action === 'edit') {
+      editEntry(id);
+    }
+
+    if (action === 'delete') {
+      deleteEntry(id);
+    }
+  }
+
+  // ==========================================
+  // 18. 전체 거래 삭제
+  // ==========================================
+
+  function clearAllEntries() {
+    const confirmed = confirm(
+      '모든 가계부 거래내역을 삭제하시겠습니까?'
+    );
+
+    if (!confirmed) return;
+
+    const success = STORAGE.clearEntries();
+
+    if (success) {
+      entries = [];
+      renderAll();
+
+      showStatus(
+        '모든 거래내역이 삭제되었습니다.',
+        'success'
+      );
+    } else {
+      showStatus(
+        '거래내역 삭제에 실패했습니다.',
+        'error'
+      );
+    }
+  }
+
+  // ==========================================
+  // 19. 드래그 앤 드롭
+  // ==========================================
+
+  function setupDragAndDrop() {
+    const zone = elements.dropZone;
+
+    if (!zone) return;
+
+    ['dragenter', 'dragover'].forEach(type => {
+      zone.addEventListener(type, event => {
         event.preventDefault();
-        el.fileInput.click();
-      }
+        zone.classList.add('drag-over');
+      });
     });
 
-    // 수동 매핑 이벤트
-    el.headerRowSelect.addEventListener('change', handleHeaderRowChange);
-    el.applyMappingBtn.addEventListener('click', handleApplyManualMapping);
-    el.skipMappingBtn.addEventListener('click', handleSkipManualMapping);
+    ['dragleave', 'drop'].forEach(type => {
+      zone.addEventListener(type, event => {
+        event.preventDefault();
+        zone.classList.remove('drag-over');
+      });
+    });
 
-    // 전체 삭제 버튼
-    el.clearAllBtn.addEventListener('click', handleClearAll);
+    zone.addEventListener('drop', event => {
+      handleFiles(event.dataTransfer.files);
+    });
   }
 
-  document.addEventListener('DOMContentLoaded', init);
-})(window);
+  // ==========================================
+  // 20. 이벤트 연결
+  // ==========================================
+
+  function setupEvents() {
+    elements.fileSelectBtn?.addEventListener(
+      'click',
+      () => elements.fileInput?.click()
+    );
+
+    elements.fileInput?.addEventListener(
+      'change',
+      event => {
+        handleFiles(event.target.files);
+        event.target.value = '';
+      }
+    );
+
+    elements.clearAllBtn?.addEventListener(
+      'click',
+      clearAllEntries
+    );
+
+    elements.applyMappingBtn?.addEventListener(
+      'click',
+      applyManualMapping
+    );
+
+    elements.skipMappingBtn?.addEventListener(
+      'click',
+      skipManualMapping
+    );
+
+    elements.ledgerTableBody?.addEventListener(
+      'click',
+      handleTableClick
+    );
+
+    setupDragAndDrop();
+  }
+
+  // ==========================================
+  // 21. 앱 시작
+  // ==========================================
+
+  function init() {
+    createFilterUI();
+    setupEvents();
+
+    if (elements.manualMappingSection) {
+      elements.manualMappingSection.hidden = true;
+    }
+
+    renderAll();
+
+    showStatus(
+      '가계부가 준비되었습니다.',
+      'success'
+    );
+
+    console.log('가계부 앱이 정상적으로 실행되었습니다.');
+  }
+
+  init();
+
+})();

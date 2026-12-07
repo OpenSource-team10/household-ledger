@@ -1,337 +1,495 @@
-/**
- * 거래내역 표(2차원 배열) 해석 및 정규화 모듈
- * - 앞쪽 20줄 안에서 제목 줄 자동 탐색
- * - 은행/카드사별 컬럼 별칭 인식
- * - 날짜(YYYY-MM-DD) 및 금액(숫자) 정규화
- */
+
 (function (global) {
   'use strict';
 
-  const Ledger = (global.Ledger = global.Ledger || {});
+  const Ledger = global.Ledger = global.Ledger || {};
 
-  // 은행·카드사별 컬럼 별칭 사전
+  // ==========================================
+  // 1. 은행 및 카드사 컬럼 이름 사전
+  // ==========================================
+
   const COLUMN_ALIASES = {
-    date: ['거래일시', '거래일자', '거래일', '이용일', '이용일자', '이용일시', '승인일자', '날짜'],
-    description: [
-      '적요',
-      '내용',
-      '거래내용',
-      '기재내용',
-      '가맹점명',
-      '이용가맹점',
-      '이용하신곳',
-      '사용처',
-      '거래처'
+    date: [
+      '거래일', '거래일자', '거래 날짜', '거래일시',
+      '일자', '날짜', '승인일', '승인일자',
+      '이용일', '이용일자', '매출일', '결제일',
+      '사용일', '사용일자', '출금일', '입금일',
+      'transaction date', 'date', 'approval date',
+      'used date', 'purchase date'
     ],
-    expense: ['출금액', '출금', '찾으신금액', '이용금액', '승인금액', '결제금액'],
-    income: ['입금액', '입금', '맡기신금액'],
-    balance: ['잔액', '거래후잔액']
+
+    description: [
+      '거래내용', '거래 내용', '내용', '적요',
+      '거래점', '거래처', '가맹점', '가맹점명',
+      '이용가맹점', '이용처', '사용처',
+      '상호명', '상점명', '승인내용',
+      '적요내용', '메모', '비고',
+      'merchant', 'description', 'details',
+      'transaction details', 'store'
+    ],
+
+    income: [
+      '입금', '입금액', '입금금액',
+      '입금 금액', '입금합계',
+      '수입', '수입액', '받은금액',
+      '입금내역', 'credit', 'deposit',
+      'deposit amount', 'income'
+    ],
+
+    expense: [
+      '출금', '출금액', '출금금액',
+      '출금 금액', '출금합계',
+      '지출', '지출액', '사용금액',
+      '이용금액', '결제금액', '승인금액',
+      '매출금액', '청구금액',
+      '출금내역', 'debit', 'withdrawal',
+      'payment', 'amount', 'purchase amount',
+      'approval amount', 'spending'
+    ],
+
+    balance: [
+      '잔액', '거래후잔액', '거래 후 잔액',
+      '잔고', '잔액금액', 'balance'
+    ]
   };
 
-  // 합계/요약 줄 제외용 키워드
-  const SUMMARY_KEYWORDS = new Set(['합계', '총계', '소계', '누계', '총합계']);
+  // ==========================================
+  // 2. 문자열 정리
+  // ==========================================
 
-  /**
-   * 제목 셀 비교용 정규화 (공백 제거, 끝부분 '(원)' 제거)
-   */
-  function normalizeHeaderLabel(value) {
-    return String(value || '')
-      .replace(/\s+/g, '')
-      .replace(/\(원\)$/g, '')
-      .trim()
-      .toLowerCase();
+  function cleanText(value) {
+    return String(value ?? '')
+      .replace(/\uFEFF/g, '')
+      .replace(/\u00A0/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
   }
 
-  /**
-   * 셀 텍스트가 특정 항목(date/description/expense/income/balance) 별칭에 해당하는지 판별
-   */
-  function matchColumnRole(cellText) {
-    const normalized = normalizeHeaderLabel(cellText);
-    if (!normalized) {
-      return null;
-    }
-
-    const roles = Object.keys(COLUMN_ALIASES);
-    for (let i = 0; i < roles.length; i += 1) {
-      const role = roles[i];
-      const aliases = COLUMN_ALIASES[role];
-      for (let j = 0; j < aliases.length; j += 1) {
-        if (normalized === aliases[j].toLowerCase()) {
-          return role;
-        }
-      }
-    }
-    return null;
+  function normalizeHeader(value) {
+    return cleanText(value)
+      .toLowerCase()
+      .replace(/[\s_\-./()[\]]/g, '');
   }
 
-  /**
-   * 한 행에서 각 역할별 열 인덱스를 추출
-   */
-  function inspectRowMapping(row) {
-    const mapping = {
-      date: -1,
-      description: -1,
-      expense: -1,
-      income: -1,
-      balance: -1
-    };
+  function includesAlias(header, aliases) {
+    const normalized = normalizeHeader(header);
 
-    let matchedCount = 0;
-    for (let col = 0; col < row.length; col += 1) {
-      const role = matchColumnRole(row[col]);
-      if (role && mapping[role] === -1) {
-        mapping[role] = col;
-        matchedCount += 1;
-      }
-    }
+    if (!normalized) return false;
 
-    return { mapping, matchedCount };
+    return aliases.some(alias => {
+      const target = normalizeHeader(alias);
+      return normalized === target ||
+        normalized.includes(target);
+    });
   }
 
-  /**
-   * 자동 변환에 필요한 필수 컬럼(날짜 + 내용 + 입금/출금 중 최소 1개)이 모두 있는지 확인
-   */
-  function isMappingComplete(mapping) {
-    return (
-      mapping.date >= 0 &&
-      mapping.description >= 0 &&
-      (mapping.income >= 0 || mapping.expense >= 0)
+  // ==========================================
+  // 3. 날짜 정규화
+  // ==========================================
+
+  function normalizeDate(rawValue) {
+    if (rawValue === null || rawValue === undefined) {
+      return '';
+    }
+
+    if (typeof rawValue === 'number' && rawValue > 0) {
+      return excelDate(rawValue);
+    }
+
+    const raw = cleanText(rawValue);
+
+    if (!raw) return '';
+
+    // YYYYMMDD
+    const compact = raw.match(/^(\d{4})(\d{2})(\d{2})$/);
+
+    if (compact) {
+      return validDate(
+        Number(compact[1]),
+        Number(compact[2]),
+        Number(compact[3])
+      );
+    }
+
+    // YYYY-MM-DD, YYYY.MM.DD, YYYY/MM/DD
+    const full = raw.match(
+      /^(\d{4})\s*[./-]\s*(\d{1,2})\s*[./-]\s*(\d{1,2})/
+    );
+
+    if (full) {
+      return validDate(
+        Number(full[1]),
+        Number(full[2]),
+        Number(full[3])
+      );
+    }
+
+    // YY.MM.DD
+    const short = raw.match(
+      /^(\d{2})\s*[./-]\s*(\d{1,2})\s*[./-]\s*(\d{1,2})/
+    );
+
+    if (short) {
+      const year = Number(short[1]);
+      return validDate(
+        year >= 70 ? 1900 + year : 2000 + year,
+        Number(short[2]),
+        Number(short[3])
+      );
+    }
+
+    // 2026년 12월 7일
+    const korean = raw.match(
+      /^(\d{4})년\s*(\d{1,2})월\s*(\d{1,2})일?/
+    );
+
+    if (korean) {
+      return validDate(
+        Number(korean[1]),
+        Number(korean[2]),
+        Number(korean[3])
+      );
+    }
+
+    // 날짜 앞부분만 추출
+    const iso = raw.match(/^(\d{4}-\d{2}-\d{2})/);
+
+    if (iso) {
+      return iso[1];
+    }
+
+    return '';
+  }
+
+  function validDate(year, month, day) {
+    const date = new Date(Date.UTC(year, month - 1, day));
+
+    if (
+      date.getUTCFullYear() !== year ||
+      date.getUTCMonth() !== month - 1 ||
+      date.getUTCDate() !== day
+    ) {
+      return '';
+    }
+
+    return [
+      String(year).padStart(4, '0'),
+      String(month).padStart(2, '0'),
+      String(day).padStart(2, '0')
+    ].join('-');
+  }
+
+  function excelDate(serial) {
+    if (!Number.isFinite(serial) || serial < 1) {
+      return '';
+    }
+
+    if (typeof Ledger.excelSerialToDateString === 'function') {
+      return Ledger.excelSerialToDateString(serial, false);
+    }
+
+    const days = Math.floor(serial);
+    const adjusted = days < 60 ? days + 1 : days;
+    const date = new Date(
+      Date.UTC(1899, 11, 30) + adjusted * 86400000
+    );
+
+    return validDate(
+      date.getUTCFullYear(),
+      date.getUTCMonth() + 1,
+      date.getUTCDate()
     );
   }
 
-  /**
-   * 앞쪽 20줄 안에서 제목 줄과 컬럼 매핑을 자동 탐색
-   */
+  // ==========================================
+  // 4. 금액 정규화
+  // ==========================================
+
+  function normalizeAmount(rawValue) {
+    if (rawValue === null || rawValue === undefined || rawValue === '') {
+      return 0;
+    }
+
+    if (typeof rawValue === 'number') {
+      return Number.isFinite(rawValue) ? rawValue : 0;
+    }
+
+    let value = cleanText(rawValue);
+
+    if (!value || value === '-') return 0;
+
+    let negative = false;
+
+    if (/^\(.*\)$/.test(value)) {
+      negative = true;
+      value = value.slice(1, -1);
+    }
+
+    if (/-$/.test(value)) {
+      negative = true;
+      value = value.slice(0, -1);
+    }
+
+    if (/^(취소|환불|반품)/.test(value)) {
+      negative = true;
+    }
+
+    value = value
+      .replace(/[₩￦원,\s]/g, '')
+      .replace(/(KRW|원)$/i, '')
+      .replace(/[^0-9.+-]/g, '');
+
+    if (!value || value === '-' || value === '.') return 0;
+
+    const number = Number(value);
+
+    if (!Number.isFinite(number)) return 0;
+
+    return negative ? -Math.abs(number) : number;
+  }
+
+  // ==========================================
+  // 5. 거래 유형 판별
+  // ==========================================
+
+  function detectSourceType(sourceName, headers) {
+    const text = (
+      cleanText(sourceName) + ' ' +
+      headers.map(cleanText).join(' ')
+    ).toLowerCase();
+
+    if (/신용카드|체크카드|카드이용|카드승인|카드매출/.test(text)) {
+      return 'card';
+    }
+
+    if (/credit card|debit card|card transaction/.test(text)) {
+      return 'card';
+    }
+
+    return 'bank';
+  }
+
+  // ==========================================
+  // 6. 헤더 자동 탐색
+  // ==========================================
+
+  function findColumn(headers, field) {
+    const aliases = COLUMN_ALIASES[field];
+
+    if (!aliases) return null;
+
+    for (let i = 0; i < headers.length; i++) {
+      if (includesAlias(headers[i], aliases)) {
+        return i;
+      }
+    }
+
+    return null;
+  }
+
   function detectHeaderAndColumns(rows) {
-    const searchLimit = Math.min(rows.length, 20);
-    let bestIndex = -1;
-    let bestMapping = { date: -1, description: -1, expense: -1, income: -1, balance: -1 };
+    let best = null;
     let bestScore = -1;
 
-    for (let i = 0; i < searchLimit; i += 1) {
-      const row = rows[i];
-      if (!Array.isArray(row) || row.length === 0) {
-        continue;
-      }
+    const maxRows = Math.min(rows.length, 20);
 
-      const { mapping, matchedCount } = inspectRowMapping(row);
-      if (matchedCount === 0) {
-        continue;
-      }
+    for (let rowIndex = 0; rowIndex < maxRows; rowIndex++) {
+      const row = rows[rowIndex] || [];
 
-      // 필수 항목 조합이 갖춰진 행에 가중치 부여
-      let score = matchedCount * 10;
-      if (mapping.date >= 0) score += 5;
-      if (mapping.description >= 0) score += 5;
-      if (mapping.expense >= 0 || mapping.income >= 0) score += 5;
-      if (isMappingComplete(mapping)) score += 20;
+      const mapping = {
+        date: findColumn(row, 'date'),
+        description: findColumn(row, 'description'),
+        income: findColumn(row, 'income'),
+        expense: findColumn(row, 'expense'),
+        balance: findColumn(row, 'balance')
+      };
+
+      let score = 0;
+
+      if (mapping.date !== null) score += 4;
+      if (mapping.description !== null) score += 4;
+      if (mapping.income !== null) score += 2;
+      if (mapping.expense !== null) score += 2;
+      if (mapping.balance !== null) score += 1;
+
+      if (mapping.date !== null && mapping.description !== null) {
+        score += 3;
+      }
 
       if (score > bestScore) {
         bestScore = score;
-        bestIndex = i;
-        bestMapping = mapping;
+
+        best = {
+          headerIndex: rowIndex,
+          mapping,
+          score
+        };
       }
     }
 
-    return {
-      headerIndex: bestIndex,
-      mapping: bestMapping,
-      isComplete: bestIndex >= 0 && isMappingComplete(bestMapping)
-    };
+    if (!best || best.score < 8) {
+      return null;
+    }
+
+    return best;
   }
 
-  /**
-   * 유효한 실제 달력 날짜인지 검사 후 YYYY-MM-DD 문자열 생성
-   */
-  function formatValidatedDate(year, month, day) {
-    if (year < 1900 || year > 2100 || month < 1 || month > 12 || day < 1 || day > 31) {
-      return null;
+  // ==========================================
+  // 7. 거래 ID 생성
+  // ==========================================
+
+  function createTransactionId() {
+    if (global.crypto && global.crypto.randomUUID) {
+      return global.crypto.randomUUID();
     }
-    const check = new Date(Date.UTC(year, month - 1, day));
-    if (
-      check.getUTCFullYear() !== year ||
-      check.getUTCMonth() !== month - 1 ||
-      check.getUTCDate() !== day
-    ) {
-      return null;
-    }
-    return (
-      String(year) +
-      '-' +
-      String(month).padStart(2, '0') +
-      '-' +
-      String(day).padStart(2, '0')
+
+    return 'tx_' + Date.now() + '_' +
+      Math.random().toString(36).slice(2);
+  }
+
+  // ==========================================
+  // 8. 거래 데이터 추출
+  // ==========================================
+
+  function extractTransactions(
+    rows,
+    headerIndex,
+    mapping,
+    sourceFileName
+  ) {
+    const result = [];
+
+    const headers = rows[headerIndex] || [];
+    const sourceType = detectSourceType(
+      sourceFileName,
+      headers
     );
-  }
 
-  /**
-   * 다양한 날짜 표현("2026.11.03 14:22", "2026/11/03", "20261103", "2026-11-03", 엑셀 시리얼 등)을
-   * YYYY-MM-DD 형식으로 통일
-   */
-  function normalizeDate(rawValue) {
-    if (rawValue === null || rawValue === undefined) {
-      return null;
-    }
+    for (let i = headerIndex + 1; i < rows.length; i++) {
+      const row = rows[i] || [];
 
-    const str = String(rawValue).trim();
-    if (!str) {
-      return null;
-    }
+      const rawDate = row[mapping.date];
+      const rawDescription = row[mapping.description];
 
-    // 1) YYYY-MM-DD, YYYY.MM.DD, YYYY/MM/DD (뒤에 시간 포함 가능)
-    let match = /^(\d{4})[.\-/](\d{1,2})[.\-/](\d{1,2})(?:[\sT].*)?$/.exec(str);
-    if (match) {
-      return formatValidatedDate(Number(match[1]), Number(match[2]), Number(match[3]));
-    }
-
-    // 2) YYYY년 MM월 DD일
-    match = /^(\d{4})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일/.exec(str);
-    if (match) {
-      return formatValidatedDate(Number(match[1]), Number(match[2]), Number(match[3]));
-    }
-
-    // 3) YYYYMMDD 또는 YYYYMMDDHHMMSS
-    match = /^(\d{4})(\d{2})(\d{2})(?:\d{4,6})?$/.exec(str);
-    if (match) {
-      return formatValidatedDate(Number(match[1]), Number(match[2]), Number(match[3]));
-    }
-
-    // 4) 2자리 연도 (예: 26.11.03, 26/11/03, 26-11-03)
-    match = /^(\d{2})[.\-/](\d{1,2})[.\-/](\d{1,2})(?:[\sT].*)?$/.exec(str);
-    if (match) {
-      return formatValidatedDate(2000 + Number(match[1]), Number(match[2]), Number(match[3]));
-    }
-
-    // 5) 스타일 지정이 누락된 엑셀 날짜 시리얼 숫자 보조 처리 (1954년~2091년 범위)
-    if (/^\d+(?:\.\d+)?$/.test(str)) {
-      const serial = Number(str);
-      if (serial >= 20000 && serial <= 70000 && typeof Ledger.excelSerialToDateString === 'function') {
-        const converted = Ledger.excelSerialToDateString(serial, false);
-        return normalizeDate(converted);
-      }
-    }
-
-    return null;
-  }
-
-  /**
-   * 쉼표, "원", 공백, 통화 기호를 제거하고 숫자로 변환
-   */
-  function normalizeAmount(rawValue) {
-    if (rawValue === null || rawValue === undefined) {
-      return 0;
-    }
-
-    const str = String(rawValue).trim();
-    if (!str || str === '-' || str === '—') {
-      return 0;
-    }
-
-    const cleaned = str
-      .replace(/,/g, '')
-      .replace(/원/g, '')
-      .replace(/₩/g, '')
-      .replace(/\s+/g, '')
-      .replace(/^\+/, '');
-
-    if (!cleaned || cleaned === '-') {
-      return 0;
-    }
-
-    const num = Number(cleaned);
-    if (!Number.isFinite(num)) {
-      return 0;
-    }
-
-    return Math.round(num);
-  }
-
-  /**
-   * 지정된 제목 줄과 컬럼 매핑을 기준으로 거래내역 객체 목록 생성
-   */
-  function extractTransactions(rows, headerIndex, mapping, sourceFileName) {
-    const entries = [];
-
-    for (let i = headerIndex + 1; i < rows.length; i += 1) {
-      const row = rows[i];
-      if (!Array.isArray(row)) {
-        continue;
-      }
-
-      const rawDate = mapping.date >= 0 ? row[mapping.date] : '';
       const date = normalizeDate(rawDate);
-      if (!date) {
-        continue;
+      const description = cleanText(rawDescription);
+
+      if (!date || !description) continue;
+
+      let income = 0;
+      let expense = 0;
+
+      if (mapping.income !== null && mapping.income !== undefined) {
+        income = normalizeAmount(row[mapping.income]);
       }
 
-      const rawDesc = mapping.description >= 0 ? row[mapping.description] : '';
-      const description = String(rawDesc || '').trim();
-      if (SUMMARY_KEYWORDS.has(description.replace(/\s+/g, ''))) {
-        continue;
+      if (mapping.expense !== null && mapping.expense !== undefined) {
+        expense = normalizeAmount(row[mapping.expense]);
       }
 
-      const income = mapping.income >= 0 ? normalizeAmount(row[mapping.income]) : 0;
-      const expense = mapping.expense >= 0 ? normalizeAmount(row[mapping.expense]) : 0;
-
-      // 수입과 지출이 모두 0이고 내용도 비어 있으면 무시
-      if (income === 0 && expense === 0 && !description) {
-        continue;
+      // 카드 이용내역은 이용금액을 지출로 처리
+      if (
+        sourceType === 'card' &&
+        mapping.expense !== null &&
+        mapping.expense !== undefined
+      ) {
+        expense = Math.abs(expense);
       }
 
-      entries.push({
-        id: Date.now() + '-' + i + '-' + Math.random().toString(36).slice(2, 8),
+      // 은행 입출금의 음수 값 보정
+      if (income < 0) {
+        expense += Math.abs(income);
+        income = 0;
+      }
+
+      if (expense < 0) {
+        income += Math.abs(expense);
+        expense = 0;
+      }
+
+      // 금액이 없는 행은 거래로 등록하지 않음
+      if (income === 0 && expense === 0) continue;
+
+      const transaction = {
+        id: createTransactionId(),
         date,
-        description: description || '(내용 없음)',
+        description,
         income,
         expense,
-        source: sourceFileName
-      });
+        source: cleanText(sourceFileName || '파일 업로드'),
+        sourceType,
+        transactionType: income > 0 ? 'income' : 'expense'
+      };
+
+      result.push(transaction);
     }
 
-    return entries;
+    return result;
   }
 
-  /**
-   * 2차원 배열을 받아 자동 파싱 시도. 실패 시 수동 매핑 정보 반환
-   */
+  // ==========================================
+  // 9. 전체 파일 분석
+  // ==========================================
+
   function parseTableRows(rows, sourceFileName) {
     if (!Array.isArray(rows) || rows.length === 0) {
       return {
         status: 'empty',
         entries: [],
-        source: sourceFileName
+        source: sourceFileName || ''
       };
     }
 
-    const detection = detectHeaderAndColumns(rows);
-    if (detection.isComplete) {
-      const entries = extractTransactions(
-        rows,
-        detection.headerIndex,
-        detection.mapping,
-        sourceFileName
-      );
+    const detected = detectHeaderAndColumns(rows);
+
+    if (!detected) {
       return {
-        status: 'ok',
-        entries,
-        headerIndex: detection.headerIndex,
-        mapping: detection.mapping,
-        source: sourceFileName
+        status: 'needs_mapping',
+        source: sourceFileName || '',
+        rows,
+        suggestedHeaderIndex: 0,
+        suggestedMapping: {}
+      };
+    }
+
+    const { headerIndex, mapping } = detected;
+
+    const entries = extractTransactions(
+      rows,
+      headerIndex,
+      mapping,
+      sourceFileName
+    );
+
+    if (entries.length === 0) {
+      return {
+        status: 'needs_mapping',
+        source: sourceFileName || '',
+        rows,
+        suggestedHeaderIndex: headerIndex,
+        suggestedMapping: mapping
       };
     }
 
     return {
-      status: 'needs_mapping',
-      source: sourceFileName,
-      rows,
-      suggestedHeaderIndex: detection.headerIndex >= 0 ? detection.headerIndex : 0,
-      suggestedMapping: detection.mapping
+      status: 'ok',
+      entries,
+      headerIndex,
+      mapping,
+      source: sourceFileName || '',
+      sourceType: entries[0].sourceType
     };
   }
+
+  // ==========================================
+  // 10. 외부 모듈에 함수 공개
+  // ==========================================
 
   Ledger.parseTableRows = parseTableRows;
   Ledger.extractTransactions = extractTransactions;
   Ledger.normalizeDate = normalizeDate;
   Ledger.normalizeAmount = normalizeAmount;
   Ledger.detectHeaderAndColumns = detectHeaderAndColumns;
+  Ledger.COLUMN_ALIASES = COLUMN_ALIASES;
+
 })(window);

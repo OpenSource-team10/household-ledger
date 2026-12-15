@@ -7,3 +7,23 @@
 !samples/
 !samples/*.xlsx
 !samples/*.csv
+
+# OS 임시 파일
+.DS_Store
+._*
+.Spotlight-V100
+.Trashes
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# 에디터 및 IDE 설정·임시 파일
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+*.bak
+*.tmp
+*.log

@@ -64,6 +64,13 @@ body {
   opacity: 0.72;
 }
 
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 /* 공통 버튼: 그림자·그라데이션 없음, 모서리 최대 4px */
 .btn {
   display: inline-block;

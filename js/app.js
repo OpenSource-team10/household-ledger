@@ -14,6 +14,7 @@
     !Ledger.monthly ||
     !Ledger.category ||
     !Ledger.categorySummary ||
+    !Ledger.csvExporter ||
     typeof Ledger.parseTableRows !== 'function'
   ) {
     console.error('Ledger 모듈을 불러오지 못했습니다.');
@@ -24,6 +25,7 @@
   const MONTHLY = Ledger.monthly;
   const CATEGORY = Ledger.category;
   const CATEGORY_SUMMARY = Ledger.categorySummary;
+  const CSV_EXPORTER = Ledger.csvExporter;
 
   let entries = STORAGE.loadEntries();
   let pendingMappings = [];
@@ -39,6 +41,7 @@
   // ==========================================
 
   const elements = {
+    exportCsvBtn: document.getElementById('exportCsvBtn'),
     clearAllBtn: document.getElementById('clearAllBtn'),
 
     monthFilter: document.getElementById('monthFilter'),
@@ -359,9 +362,7 @@
   // 6. 거래 목록 표시
   // ==========================================
 
-  function renderLedger() {
-    if (!elements.ledgerTableBody) return;
-
+  function getFilteredEntries() {
     const area = document.getElementById('ledgerFilterArea');
 
     const startDate = area?.querySelector('#ledgerStartDate')?.value || '';
@@ -430,6 +431,14 @@
     filtered.sort((a, b) => {
       return String(b.date).localeCompare(String(a.date));
     });
+
+    return filtered;
+  }
+
+  function renderLedger() {
+    if (!elements.ledgerTableBody) return;
+
+    const filtered = getFilteredEntries();
 
     elements.ledgerTableBody.innerHTML = '';
 
@@ -1080,6 +1089,23 @@
     }
   }
 
+  function handleExportCsv() {
+    const targetEntries = getFilteredEntries();
+
+    if (targetEntries.length === 0) {
+      showStatus('내보낼 거래내역이 없습니다.', 'warning');
+      return;
+    }
+
+    const fileName = CSV_EXPORTER.buildFileName(selectedMonth);
+    CSV_EXPORTER.downloadCsv(targetEntries, fileName);
+
+    showStatus(
+      `총 ${targetEntries.length.toLocaleString('ko-KR')}건의 거래내역을 "${fileName}"으로 내보냈습니다.`,
+      'success'
+    );
+  }
+
   // ==========================================
   // 18. 전체 거래 삭제
   // ==========================================
@@ -1155,6 +1181,11 @@
         handleFiles(event.target.files);
         event.target.value = '';
       }
+    );
+
+    elements.exportCsvBtn?.addEventListener(
+      'click',
+      handleExportCsv
     );
 
     elements.clearAllBtn?.addEventListener(

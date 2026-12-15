@@ -13,6 +13,7 @@
     !Ledger.storage ||
     !Ledger.monthly ||
     !Ledger.category ||
+    !Ledger.categorySummary ||
     typeof Ledger.parseTableRows !== 'function'
   ) {
     console.error('Ledger 모듈을 불러오지 못했습니다.');
@@ -22,6 +23,7 @@
   const STORAGE = Ledger.storage;
   const MONTHLY = Ledger.monthly;
   const CATEGORY = Ledger.category;
+  const CATEGORY_SUMMARY = Ledger.categorySummary;
 
   let entries = STORAGE.loadEntries();
   let pendingMappings = [];
@@ -46,6 +48,12 @@
     totalIncome: document.getElementById('totalIncome'),
     totalExpense: document.getElementById('totalExpense'),
     netTotal: document.getElementById('netTotal'),
+
+    categorySummaryMeta:
+      document.getElementById('categorySummaryMeta'),
+
+    categorySummaryList:
+      document.getElementById('categorySummaryList'),
 
     dropZone: document.getElementById('dropZone'),
     fileSelectBtn: document.getElementById('fileSelectBtn'),
@@ -212,6 +220,56 @@
         elements.netTotal.classList.add('expense');
       }
     }
+  }
+
+  function renderCategorySummary() {
+    if (!elements.categorySummaryList) return;
+
+    const monthlyEntries = MONTHLY.filterEntriesByMonth(
+      entries,
+      selectedMonth
+    );
+
+    const { totalExpense, items } =
+      CATEGORY_SUMMARY.aggregateExpensesByCategory(monthlyEntries);
+
+    if (elements.categorySummaryMeta) {
+      const periodLabel = MONTHLY.formatMonthLabel(selectedMonth);
+      elements.categorySummaryMeta.textContent =
+        `${periodLabel} 지출 합계 ${formatMoney(totalExpense)}`;
+    }
+
+    elements.categorySummaryList.innerHTML = '';
+
+    if (items.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'category-bar-empty';
+      empty.textContent = '표시할 지출 내역이 없습니다.';
+      elements.categorySummaryList.appendChild(empty);
+      return;
+    }
+
+    items.forEach(item => {
+      const row = document.createElement('div');
+      row.className = 'category-bar-row';
+
+      const widthPercent = Math.max(0, Math.min(100, item.percent));
+
+      row.innerHTML = `
+        <div class="category-bar-label">
+          ${escapeHTML(item.category)}
+          <span class="category-bar-count">(${item.count}건)</span>
+        </div>
+        <div class="category-bar-track" aria-hidden="true">
+          <div class="category-bar-fill" style="width:${widthPercent}%"></div>
+        </div>
+        <div class="category-bar-value expense">
+          ${formatMoney(item.amount)}<span class="category-bar-percent">${CATEGORY_SUMMARY.formatPercent(item.percent)}</span>
+        </div>
+      `;
+
+      elements.categorySummaryList.appendChild(row);
+    });
   }
 
   // ==========================================
@@ -466,6 +524,7 @@
     refreshEntries();
     renderMonthOptions();
     renderSummary();
+    renderCategorySummary();
     renderLedger();
   }
 
@@ -1011,6 +1070,7 @@
 
     if (success) {
       refreshEntries();
+      renderCategorySummary();
       if (searchKeyword) {
         renderLedger();
       }
@@ -1108,6 +1168,7 @@
         selectedMonth = event.target.value || 'all';
         updateMonthMeta();
         renderSummary();
+        renderCategorySummary();
         renderLedger();
       }
     );
@@ -1118,6 +1179,7 @@
         selectedMonth = 'all';
         updateMonthMeta();
         renderSummary();
+        renderCategorySummary();
         renderLedger();
       }
     );

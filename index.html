@@ -47,6 +47,17 @@
         </div>
       </section>
 
+      <!-- 카테고리별 지출 합계 (순수 HTML/CSS 막대) -->
+      <section id="categorySummarySection" class="category-summary-section" aria-label="카테고리별 지출 합계">
+        <div class="section-bar">
+          <h2>카테고리별 지출 합계</h2>
+          <span id="categorySummaryMeta" class="entry-count">지출 합계 0원</span>
+        </div>
+        <div id="categorySummaryList" class="category-bar-list">
+          <p class="category-bar-empty">표시할 지출 내역이 없습니다.</p>
+        </div>
+      </section>
+
       <!-- 파일 업로드 영역 -->
       <section class="upload-section" aria-label="거래내역 파일 업로드">
         <div id="dropZone" class="drop-zone" tabindex="0">
@@ -141,6 +152,7 @@
   <script src="js/ledger-parser.js" defer></script>
   <script src="js/storage.js" defer></script>
   <script src="js/monthly-filter.js" defer></script>
+  <script src="js/category-summary.js" defer></script>
   <script src="js/app.js" defer></script>
 </body>
 </html>

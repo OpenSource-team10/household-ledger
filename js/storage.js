@@ -111,6 +111,15 @@
       source
     );
 
+    const category =
+      Ledger.category && typeof Ledger.category.normalizeCategory === 'function'
+        ? Ledger.category.normalizeCategory(
+          entry.category,
+          description,
+          { income, expense }
+        )
+        : String(entry.category || '기타').trim() || '기타';
+
     return {
       ...entry,
 
@@ -118,6 +127,7 @@
 
       date,
       description,
+      category,
 
       income,
       expense,
@@ -168,6 +178,7 @@
 
         return (
           !entry.id ||
+          !entry.category ||
           !entry.sourceType ||
           !entry.transactionType ||
           !normalized

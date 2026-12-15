@@ -275,7 +275,7 @@
     });
   }
 
-  // ==========================================
+// ==========================================
   // 5. 검색 및 필터 UI 생성
   // ==========================================
 
@@ -292,20 +292,20 @@
     area.id = 'ledgerFilterArea';
 
     area.innerHTML = `
-      <div style="
-        display:flex;
-        flex-wrap:wrap;
-        gap:8px;
-        margin:16px 0;
-      ">
+      <div class="filter-bar">
         <input
           id="ledgerSearch"
+          class="filter-input"
           type="search"
           placeholder="거래 내용 검색"
-          style="padding:8px;flex:1;min-width:150px;"
+          aria-label="거래 내용 검색"
         />
 
-        <select id="ledgerTypeFilter" style="padding:8px;">
+        <select
+          id="ledgerTypeFilter"
+          class="filter-select"
+          aria-label="거래 유형 필터"
+        >
           <option value="all">전체 거래</option>
           <option value="income">수입</option>
           <option value="expense">지출</option>
@@ -313,49 +313,99 @@
           <option value="card">카드</option>
         </select>
 
-        <input
-          id="ledgerStartDate"
-          type="date"
-          aria-label="시작 날짜"
-          style="padding:8px;"
-        />
+        <select
+          id="ledgerSortOrder"
+          class="filter-select"
+          aria-label="정렬 기준"
+        >
+          <option value="date_desc">최신순</option>
+          <option value="date_asc">오래된순</option>
+          <option value="amount_desc">금액 높은순</option>
+        </select>
 
-        <input
-          id="ledgerEndDate"
-          type="date"
-          aria-label="종료 날짜"
-          style="padding:8px;"
-        />
+        <div class="filter-date-range">
+          <input
+            id="ledgerStartDate"
+            class="filter-date"
+            type="date"
+            aria-label="시작 날짜"
+          />
+          <span class="filter-date-sep" aria-hidden="true">~</span>
+          <input
+            id="ledgerEndDate"
+            class="filter-date"
+            type="date"
+            aria-label="종료 날짜"
+          />
+        </div>
+
+        <button
+          type="button"
+          id="ledgerFilterResetBtn"
+          class="btn"
+          disabled
+        >필터 초기화</button>
       </div>
     `;
 
     table.parentNode.insertBefore(area, table);
 
-    area.querySelector('#ledgerSearch').addEventListener(
-      'input',
-      event => {
-        searchKeyword = event.target.value.toLowerCase();
-        renderLedger();
-      }
-    );
+    const searchInput = area.querySelector('#ledgerSearch');
+    const typeSelect = area.querySelector('#ledgerTypeFilter');
+    const sortSelect = area.querySelector('#ledgerSortOrder');
+    const startDateInput = area.querySelector('#ledgerStartDate');
+    const endDateInput = area.querySelector('#ledgerEndDate');
+    const resetBtn = area.querySelector('#ledgerFilterResetBtn');
 
-    area.querySelector('#ledgerTypeFilter').addEventListener(
-      'change',
-      event => {
-        filterType = event.target.value;
-        renderLedger();
-      }
-    );
+    function updateFilterResetButton() {
+      const hasActiveFilter = Boolean(
+        searchInput.value ||
+        typeSelect.value !== 'all' ||
+        sortSelect.value !== 'date_desc' ||
+        startDateInput.value ||
+        endDateInput.value
+      );
+      resetBtn.disabled = !hasActiveFilter;
+    }
 
-    area.querySelector('#ledgerStartDate').addEventListener(
-      'change',
-      renderLedger
-    );
+    searchInput.addEventListener('input', event => {
+      searchKeyword = event.target.value.toLowerCase();
+      updateFilterResetButton();
+      renderLedger();
+    });
 
-    area.querySelector('#ledgerEndDate').addEventListener(
-      'change',
-      renderLedger
-    );
+    typeSelect.addEventListener('change', event => {
+      filterType = event.target.value;
+      updateFilterResetButton();
+      renderLedger();
+    });
+
+    sortSelect.addEventListener('change', () => {
+      updateFilterResetButton();
+      renderLedger();
+    });
+
+    startDateInput.addEventListener('change', () => {
+      updateFilterResetButton();
+      renderLedger();
+    });
+
+    endDateInput.addEventListener('change', () => {
+      updateFilterResetButton();
+      renderLedger();
+    });
+
+    resetBtn.addEventListener('click', () => {
+      searchKeyword = '';
+      filterType = 'all';
+      searchInput.value = '';
+      typeSelect.value = 'all';
+      sortSelect.value = 'date_desc';
+      startDateInput.value = '';
+      endDateInput.value = '';
+      updateFilterResetButton();
+      renderLedger();
+    });
   }
 
   // ==========================================
@@ -367,6 +417,7 @@
 
     const startDate = area?.querySelector('#ledgerStartDate')?.value || '';
     const endDate = area?.querySelector('#ledgerEndDate')?.value || '';
+    const sortOrder = area?.querySelector('#ledgerSortOrder')?.value || 'date_desc';
 
     const monthlyEntries = MONTHLY.filterEntriesByMonth(
       entries,
@@ -429,6 +480,18 @@
     });
 
     filtered.sort((a, b) => {
+      if (sortOrder === 'date_asc') {
+        return String(a.date).localeCompare(String(b.date));
+      }
+
+      if (sortOrder === 'amount_desc') {
+        const amountA = Math.max(Number(a.income || 0), Number(a.expense || 0));
+        const amountB = Math.max(Number(b.income || 0), Number(b.expense || 0));
+        if (amountB !== amountA) {
+          return amountB - amountA;
+        }
+      }
+
       return String(b.date).localeCompare(String(a.date));
     });
 

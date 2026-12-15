@@ -410,10 +410,16 @@
       // 금액이 없는 행은 거래로 등록하지 않음
       if (income === 0 && expense === 0) continue;
 
+      const category =
+        Ledger.category && typeof Ledger.category.classify === 'function'
+          ? Ledger.category.classify(description, { income, expense })
+          : '기타';
+
       const transaction = {
         id: createTransactionId(),
         date,
         description,
+        category,
         income,
         expense,
         source: cleanText(sourceFileName || '파일 업로드'),

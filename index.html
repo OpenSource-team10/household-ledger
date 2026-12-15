@@ -118,6 +118,7 @@
               <tr>
                 <th scope="col" class="col-date">날짜</th>
                 <th scope="col" class="col-desc">내용</th>
+                <th scope="col" class="col-category">카테고리</th>
                 <th scope="col" class="col-amount">수입</th>
                 <th scope="col" class="col-amount">지출</th>
                 <th scope="col" class="col-source">출처</th>
@@ -125,7 +126,7 @@
             </thead>
             <tbody id="ledgerTableBody">
               <tr class="empty-row">
-                <td colspan="5">등록된 거래내역이 없습니다. 위에서 .xlsx 또는 .csv 파일을 올려주세요.</td>
+                <td colspan="6">등록된 거래내역이 없습니다. 위에서 .xlsx 또는 .csv 파일을 올려주세요.</td>
               </tr>
             </tbody>
           </table>
@@ -136,6 +137,7 @@
 
   <script src="js/xlsx-reader.js" defer></script>
   <script src="js/csv-reader.js" defer></script>
+  <script src="js/category-classifier.js" defer></script>
   <script src="js/ledger-parser.js" defer></script>
   <script src="js/storage.js" defer></script>
   <script src="js/monthly-filter.js" defer></script>

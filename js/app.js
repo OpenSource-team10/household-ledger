@@ -12,6 +12,7 @@
     !Ledger ||
     !Ledger.storage ||
     !Ledger.monthly ||
+    !Ledger.category ||
     typeof Ledger.parseTableRows !== 'function'
   ) {
     console.error('Ledger 모듈을 불러오지 못했습니다.');
@@ -20,6 +21,7 @@
 
   const STORAGE = Ledger.storage;
   const MONTHLY = Ledger.monthly;
+  const CATEGORY = Ledger.category;
 
   let entries = STORAGE.loadEntries();
   let pendingMappings = [];
@@ -315,7 +317,8 @@
     const filtered = monthlyEntries.filter(entry => {
       const text = (
         entry.description + ' ' +
-        entry.source
+        entry.source + ' ' +
+        (entry.category || '')
       ).toLowerCase();
 
       if (
@@ -378,7 +381,7 @@
       const emptyText = entries.length === 0
         ? '등록된 거래내역이 없습니다. 위에서 .xlsx 또는 .csv 파일을 올려주세요.'
         : '선택한 조건에 해당하는 거래내역이 없습니다.';
-      emptyRow.innerHTML = `<td colspan="5">${emptyText}</td>`;
+      emptyRow.innerHTML = `<td colspan="6">${emptyText}</td>`;
       elements.ledgerTableBody.appendChild(emptyRow);
     }
 
@@ -390,10 +393,30 @@
           ? '카드'
           : '은행';
 
+      const currentCategory = CATEGORY.normalizeCategory(
+        entry.category,
+        entry.description,
+        { income: entry.income, expense: entry.expense }
+      );
+
+      const categoryOptions = CATEGORY.CATEGORIES.map(name => {
+        const selectedAttr = name === currentCategory ? ' selected' : '';
+        return `<option value="${escapeHTML(name)}"${selectedAttr}>${escapeHTML(name)}</option>`;
+      }).join('');
+
       row.innerHTML = `
         <td class="col-date">${escapeHTML(entry.date)}</td>
 
         <td class="col-desc">${escapeHTML(entry.description)}</td>
+
+        <td class="col-category">
+          <select
+            class="category-select"
+            data-action="category"
+            data-id="${escapeHTML(entry.id)}"
+            aria-label="카테고리 선택"
+          >${categoryOptions}</select>
+        </td>
 
         <td class="amount income">${entry.income > 0
           ? formatMoney(entry.income)
@@ -974,6 +997,29 @@
     }
   }
 
+  function handleTableChange(event) {
+    const select = event.target.closest('select[data-action="category"]');
+
+    if (!select) return;
+
+    const id = select.dataset.id;
+    const nextCategory = select.value;
+
+    const success = STORAGE.updateEntry(id, {
+      category: nextCategory
+    });
+
+    if (success) {
+      refreshEntries();
+      if (searchKeyword) {
+        renderLedger();
+      }
+      showStatus(`카테고리가 "${nextCategory}"(으)로 변경되었습니다.`, 'success');
+    } else {
+      alert('카테고리 변경에 실패했습니다.');
+    }
+  }
+
   // ==========================================
   // 18. 전체 거래 삭제
   // ==========================================
@@ -1089,6 +1135,11 @@
     elements.ledgerTableBody?.addEventListener(
       'click',
       handleTableClick
+    );
+
+    elements.ledgerTableBody?.addEventListener(
+      'change',
+      handleTableChange
     );
 
     setupDragAndDrop();

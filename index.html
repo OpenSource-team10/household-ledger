@@ -19,6 +19,18 @@
     </header>
 
     <main>
+      <!-- 월별 조회 선택 영역 -->
+      <section class="month-bar" aria-label="월별 조회">
+        <div class="month-controls">
+          <label for="monthFilter" class="month-label">조회 월</label>
+          <select id="monthFilter" class="month-select">
+            <option value="all">전체 기간</option>
+          </select>
+          <button type="button" id="monthResetBtn" class="btn btn-sm" hidden>전체 기간</button>
+        </div>
+        <span id="monthSummaryNote" class="month-note">전체 기간 기준</span>
+      </section>
+
       <!-- 요약 카드 3개: 총 수입, 총 지출, 합계 -->
       <section class="summary-grid" aria-label="거래 요약">
         <div class="summary-card">
@@ -126,6 +138,7 @@
   <script src="js/csv-reader.js" defer></script>
   <script src="js/ledger-parser.js" defer></script>
   <script src="js/storage.js" defer></script>
+  <script src="js/monthly-filter.js" defer></script>
   <script src="js/app.js" defer></script>
 </body>
 </html>

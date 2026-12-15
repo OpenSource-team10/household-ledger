@@ -106,6 +106,59 @@ body {
   border-color: var(--expense);
 }
 
+.btn-sm {
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
+/* 월별 조회 선택 바 */
+.month-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background-color: var(--bg);
+}
+
+.month-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.month-label {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.month-select {
+  min-width: 150px;
+  padding: 5px 8px;
+  font-family: inherit;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  background-color: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+}
+
+.month-select:focus {
+  outline: 1px solid var(--accent);
+  border-color: var(--accent);
+}
+
+.month-note {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.75;
+}
+
 /* 상단 요약 카드 3개 */
 .summary-grid {
   display: grid;
@@ -191,9 +244,14 @@ body {
   white-space: pre-line;
 }
 
-.status-message.is-error {
+.status-message.is-error,
+.status-message[data-type="error"] {
   border-left-color: var(--expense);
   color: var(--expense);
+}
+
+.status-message[data-type="warning"] {
+  border-left-color: var(--expense);
 }
 
 /* 수동 컬럼 매핑 영역 */
@@ -368,6 +426,11 @@ body {
   }
 
   .ledger-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .month-bar {
     flex-direction: column;
     align-items: flex-start;
   }

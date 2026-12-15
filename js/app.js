@@ -11,6 +11,7 @@
   if (
     !Ledger ||
     !Ledger.storage ||
+    !Ledger.monthly ||
     typeof Ledger.parseTableRows !== 'function'
   ) {
     console.error('Ledger 모듈을 불러오지 못했습니다.');
@@ -18,10 +19,12 @@
   }
 
   const STORAGE = Ledger.storage;
+  const MONTHLY = Ledger.monthly;
 
   let entries = STORAGE.loadEntries();
   let pendingMappings = [];
   let currentMapping = null;
+  let selectedMonth = 'all';
   let searchKeyword = '';
   let filterType = 'all';
 
@@ -33,6 +36,10 @@
 
   const elements = {
     clearAllBtn: document.getElementById('clearAllBtn'),
+
+    monthFilter: document.getElementById('monthFilter'),
+    monthResetBtn: document.getElementById('monthResetBtn'),
+    monthSummaryNote: document.getElementById('monthSummaryNote'),
 
     totalIncome: document.getElementById('totalIncome'),
     totalExpense: document.getElementById('totalExpense'),
@@ -95,8 +102,9 @@
   function showStatus(message, type = 'info') {
     if (!elements.statusMessage) return;
 
-    elements.statusMessage.textContent = message;
+    elements.statusMessage.textContent = message || '';
     elements.statusMessage.dataset.type = type;
+    elements.statusMessage.hidden = !message;
   }
 
   function escapeHTML(value) {
@@ -125,21 +133,65 @@
   }
 
   // ==========================================
-  // 4. 거래 합계 계산
+  // 4. 월별 조회 옵션 및 거래 합계 계산
   // ==========================================
 
+  function updateMonthMeta() {
+    if (elements.monthFilter) {
+      elements.monthFilter.value = selectedMonth;
+    }
+
+    if (elements.monthResetBtn) {
+      elements.monthResetBtn.hidden = selectedMonth === 'all';
+    }
+
+    if (elements.monthSummaryNote) {
+      elements.monthSummaryNote.textContent =
+        MONTHLY.formatMonthLabel(selectedMonth) + ' 기준';
+    }
+  }
+
+  function renderMonthOptions() {
+    const select = elements.monthFilter;
+    const availableMonths = MONTHLY.getAvailableMonths(entries);
+    const hasSelected =
+      selectedMonth === 'all' ||
+      availableMonths.some(item => item.month === selectedMonth);
+
+    if (!hasSelected) {
+      selectedMonth = 'all';
+    }
+
+    if (select) {
+      select.innerHTML = '';
+
+      const allOption = document.createElement('option');
+      allOption.value = 'all';
+      allOption.textContent = entries.length > 0
+        ? `전체 기간 (${entries.length}건)`
+        : '전체 기간';
+      select.appendChild(allOption);
+
+      availableMonths.forEach(item => {
+        const option = document.createElement('option');
+        option.value = item.month;
+        option.textContent =
+          `${MONTHLY.formatMonthLabel(item.month)} (${item.count}건)`;
+        select.appendChild(option);
+      });
+    }
+
+    updateMonthMeta();
+  }
+
   function renderSummary() {
-    const income = entries.reduce(
-      (sum, entry) => sum + Number(entry.income || 0),
-      0
+    const monthlyEntries = MONTHLY.filterEntriesByMonth(
+      entries,
+      selectedMonth
     );
 
-    const expense = entries.reduce(
-      (sum, entry) => sum + Number(entry.expense || 0),
-      0
-    );
-
-    const balance = income - expense;
+    const { income, expense, balance } =
+      MONTHLY.calculateSummary(monthlyEntries);
 
     if (elements.totalIncome) {
       elements.totalIncome.textContent = formatMoney(income);
@@ -151,6 +203,12 @@
 
     if (elements.netTotal) {
       elements.netTotal.textContent = formatMoney(balance);
+      elements.netTotal.classList.remove('income', 'expense');
+      if (balance > 0) {
+        elements.netTotal.classList.add('income');
+      } else if (balance < 0) {
+        elements.netTotal.classList.add('expense');
+      }
     }
   }
 
@@ -249,7 +307,12 @@
     const startDate = area?.querySelector('#ledgerStartDate')?.value || '';
     const endDate = area?.querySelector('#ledgerEndDate')?.value || '';
 
-    const filtered = entries.filter(entry => {
+    const monthlyEntries = MONTHLY.filterEntriesByMonth(
+      entries,
+      selectedMonth
+    );
+
+    const filtered = monthlyEntries.filter(entry => {
       const text = (
         entry.description + ' ' +
         entry.source
@@ -309,6 +372,16 @@
 
     elements.ledgerTableBody.innerHTML = '';
 
+    if (filtered.length === 0) {
+      const emptyRow = document.createElement('tr');
+      emptyRow.className = 'empty-row';
+      const emptyText = entries.length === 0
+        ? '등록된 거래내역이 없습니다. 위에서 .xlsx 또는 .csv 파일을 올려주세요.'
+        : '선택한 조건에 해당하는 거래내역이 없습니다.';
+      emptyRow.innerHTML = `<td colspan="5">${emptyText}</td>`;
+      elements.ledgerTableBody.appendChild(emptyRow);
+    }
+
     filtered.forEach(entry => {
       const row = document.createElement('tr');
 
@@ -318,33 +391,35 @@
           : '은행';
 
       row.innerHTML = `
-        <td>${escapeHTML(entry.date)}</td>
+        <td class="col-date">${escapeHTML(entry.date)}</td>
 
-        <td>${escapeHTML(entry.description)}</td>
+        <td class="col-desc">${escapeHTML(entry.description)}</td>
 
-        <td>${entry.income > 0
+        <td class="amount income">${entry.income > 0
           ? formatMoney(entry.income)
           : '-'
         }</td>
 
-        <td>${entry.expense > 0
+        <td class="amount expense">${entry.expense > 0
           ? formatMoney(entry.expense)
           : '-'
         }</td>
 
-        <td>
+        <td class="col-source">
           ${escapeHTML(sourceLabel)}
           <br>
           <small>${escapeHTML(entry.source)}</small>
           <br>
           <button
             type="button"
+            class="btn btn-sm"
             data-action="edit"
             data-id="${escapeHTML(entry.id)}"
           >수정</button>
 
           <button
             type="button"
+            class="btn btn-sm btn-danger"
             data-action="delete"
             data-id="${escapeHTML(entry.id)}"
           >삭제</button>
@@ -356,7 +431,7 @@
 
     if (elements.entryCount) {
       elements.entryCount.textContent =
-        filtered.length + '건';
+        `총 ${filtered.length.toLocaleString('ko-KR')}건`;
     }
   }
 
@@ -366,6 +441,7 @@
 
   function renderAll() {
     refreshEntries();
+    renderMonthOptions();
     renderSummary();
     renderLedger();
   }
@@ -913,6 +989,8 @@
 
     if (success) {
       entries = [];
+      selectedMonth = 'all';
+      uploadedFiles.clear();
       renderAll();
 
       showStatus(
@@ -976,6 +1054,26 @@
     elements.clearAllBtn?.addEventListener(
       'click',
       clearAllEntries
+    );
+
+    elements.monthFilter?.addEventListener(
+      'change',
+      event => {
+        selectedMonth = event.target.value || 'all';
+        updateMonthMeta();
+        renderSummary();
+        renderLedger();
+      }
+    );
+
+    elements.monthResetBtn?.addEventListener(
+      'click',
+      () => {
+        selectedMonth = 'all';
+        updateMonthMeta();
+        renderSummary();
+        renderLedger();
+      }
     );
 
     elements.applyMappingBtn?.addEventListener(

@@ -147,6 +147,7 @@ household-ledger/
 | `#2` | JS 수정 | `k-sm-1` | `k-sm-1/plan` → `main` | MERGED | 2026-12-08 |
 | `#4` | chore: 저장소 구조 및 설정 정비 | `Kerfuffle-9999` | `chore/repo-setup` → `main` | MERGED | 2026-12-15 |
 | `#9` | feat: 월별 조회 기능 추가 | `Kerfuffle-9999` | `feature/monthly-filter` → `main` | MERGED | 2026-12-15 |
+| `#17` | 거래 목록 정렬·필터 초기화 기능 추가 및 글꼴·표 UI 개선 | `qp857721-crypto` | `qp857721-crypto:patch-1` → `main` | MERGED | 2026-12-16 |
 
 ### 주요 커밋 기록 (`main` 기준)
 | 커밋 해시 | 날짜 | 작성자 | 커밋 메시지 |
@@ -167,14 +168,14 @@ household-ledger/
 | `93b9b2a` | 2026-12-15 | `Kerfuffle-9999` | feat: 월별 조회 선택 UI 마크업 및 스타일 추가 |
 | `7fee2a2` | 2026-12-15 | `Kerfuffle-9999` | feat: 월별 조회와 요약 카드·거래 목록 연동 |
 | `7828148` | 2026-12-15 | `Kerfuffle-9999` | Merge pull request `#9` from `OpenSource-team10/feature/monthly-filter` |
-
+| `bb4f0de` | 2026-12-16 | `Kerfuffle-9999` | Merge pull request `#17` from `qp857721-crypto/patch-1` |
 ---
 
 ## 7. 팀원 및 기여 내역
 
 | 이름 | 담당 역할 | GitHub ID | 커밋 수 (`main`) | Issue / PR 및 실제 기여 내역 |
 | :--- | :--- | :--- | :---: | :--- |
-| 양시우 | 기획 | | | |
+| 양시우 | 기획 | `qp857721-crypto` | 3건 | PR `#17` — 프로젝트 기획 및 사용성 검토, 거래 목록 정렬(최신순·오래된순·금액 높은순)·날짜 구분(`~`)·필터 초기화 기능 추가, 필터 바·표 열 간격 보정 및 웹폰트·글자 크기 가독성 개선 |
 | 오성택 | 콘텐츠설계 | | | |
 | 문찬우 | HTML | | | |
 | 김민수 | CSS | `Kerfuffle-9999` | 13건 (병합 2건 포함) | Issue `#3`, `#5`, `#6`, `#7`, `#8`, `#10` / PR `#4`, `#9` — 초기 `.xlsx`·`.csv` 파서 및 가계부 화면·종이 장부 CSS 구현, 저장소 정비(`LICENSE`, 이슈·PR 템플릿, `AGENTS.md`, `.gitignore`), 월별 조회 기능 구현 |

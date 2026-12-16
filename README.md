@@ -40,7 +40,7 @@
 
 ### 5) CSV 내보내기 및 다크 모드 전환
 - 상단 **CSV 내보내기** 버튼으로 현재 조회 조건(선택 월·검색어·필터)에 맞는 거래내역을 다운로드할 수 있습니다. Excel에서 한글이 깨지지 않도록 UTF-8 BOM(`\uFEFF`)과 CRLF 줄바꿈, RFC 4180 이스케이프를 적용했습니다.
-- 상단 다크 모드 전환 버튼으로 라이트/다크 테마를 전환할 수 있으며, 선택한 테마는 `localStorage`에 저장되어 다음 방문 시에도 유지됩니다.
+- 상단 다크 모드 전환 버튼으로 라이트/다크 테마를 전환할 수 있으며, CSS 변수와 `html`·`body` 동기화를 통해 버튼·카드·필터·입력창·표·하단부 전체가 일관되게 전환되고 `localStorage`에 유지됩니다.
 
 <!-- 스크린샷 -->
 
@@ -93,7 +93,7 @@ household-ledger/
 │   ├── monthly-filter.js         # 월 목록 추출, 월별 거래 필터링 및 월 요약 계산
 │   ├── category-summary.js       # 카테고리별 지출 합계·건수·비중(%) 집계
 │   ├── csv-exporter.js           # UTF-8 BOM 포함 RFC 4180 CSV 직렬화 및 다운로드
-│   ├── dark-mode.js              # 다크 모드 전환 및 localStorage 테마 상태 저장
+│   ├── dark-mode.js              # html·body 동기화 다크 모드 전환 및 localStorage 테마 상태 저장
 │   └── app.js                    # 화면 렌더링, 업로드·수동 매핑·검색·필터·정렬·편집·내보내기 제어
 ├── samples/
 │   ├── bank_sample.csv           # 테스트용 은행 형식 가상 거래내역 CSV
@@ -129,15 +129,15 @@ household-ledger/
 
 ## 6. GitHub 활동 요약
 
-> 아래 표는 `2026-12-16` 시점의 실제 `git log` 및 `gh` 조회 기록(`main` 브랜치 `c5a31d1` 기준)을 바탕으로 작성했습니다.
+> 아래 표는 `2026-12-16` 시점의 실제 `git log` 및 `gh` 조회 기록(`main` 브랜치 `5ede08f` 기준)을 바탕으로 작성했습니다.
 
 ### 전체 활동 수치
 | 항목 | 수량 | 비고 |
 | :--- | :---: | :--- |
-| 총 커밋 수 (`main` 기준) | 45건 | 일반 커밋 34건, PR 병합 커밋 11건 |
-| 원격 브랜치 | 10개 | `main`, `feature/js`, `chore/repo-setup`, `feature/monthly-filter`, `docs/readme`, `feature/category-classification`, `feature/category-expense-bars`, `feature/csv-export`, `docs/remove-readme-retrospective`, `docs/update-readme` |
-| Issue | 10건 | 완료(`CLOSED`) 8건, 진행 중(`OPEN`) 2건(`#18`, `#21`) |
-| Pull Request | 11건 | 병합 완료(`MERGED`) 11건 (본 README 최신화 PR 생성 전 기준) |
+| 총 커밋 수 (`main` 기준) | 50건 | 일반 커밋 37건, PR 병합 커밋 13건 |
+| 원격 브랜치 | 12개 | `main`, `feature/js`, `chore/repo-setup`, `feature/monthly-filter`, `docs/readme`, `feature/category-classification`, `feature/category-expense-bars`, `feature/csv-export`, `docs/remove-readme-retrospective`, `feature/dark-mode`, `docs/update-readme`, `fix/dark-mode` (+ `docs/readme-dark-mode`) |
+| Issue | 12건 | 완료(`CLOSED`) 11건, 진행 중(`OPEN`) 1건(`#25`) |
+| Pull Request | 13건 | 병합 완료(`MERGED`) 13건 (본 README PR 생성 전 기준) |
 
 ### 브랜치 목록
 | 브랜치 | 용도 | 상태 |
@@ -151,9 +151,12 @@ household-ledger/
 | `feature/category-expense-bars` | 카테고리별 지출 합계 순수 HTML/CSS 막대 구현 | PR `#13` 병합 완료 |
 | `feature/csv-export` | UTF-8 BOM 포함 CSV 내보내기 구현 | PR `#14` 병합 완료 |
 | `docs/remove-readme-retrospective` | `README.md` 회고 항목 제거 | PR `#16` 병합 완료 |
-| `docs/update-readme` | `README.md` 최신 기능·파일 구조·활동 내역 동기화 | 작업 중 (PR 생성 예정) |
+| `feature/dark-mode` | 다크 모드 전환 기능 초기 구현 | PR `#19` 병합 완료 |
+| `docs/update-readme` | `README.md` 최신 기능·파일 구조·활동 내역 동기화 | PR `#22` 병합 완료 |
+| `fix/dark-mode` | 다크 모드 전체 영역(버튼·카드·하단부) CSS 변수 재구성 | PR `#24` 병합 완료 |
+| `docs/readme-dark-mode` | `README.md`에 다크 모드 개선(PR `#24`) 반영 | 작업 중 (PR 생성 예정) |
 
-*(참고: 포크 브랜치 `k-sm-1/plan` → PR `#2`, `qp857721-crypto/patch-1` → PR `#17`, `qp857721-crypto/patch-2` → PR `#20`, 및 `feature/dark-mode` → PR `#19`는 모두 `main`에 병합 완료되었습니다.)*
+*(참고: 포크 브랜치 `k-sm-1/plan` → PR `#2`, `qp857721-crypto/patch-1` → PR `#17`, `qp857721-crypto/patch-2` → PR `#20`도 모두 `main`에 병합 완료되었습니다.)*
 
 ### Issue 목록
 | 번호 | 제목 | 작성자 | 라벨 | 상태 |
@@ -166,8 +169,10 @@ household-ledger/
 | `#8` | [기능] 정리된 가계부 CSV 내보내기 | `Kerfuffle-9999` | `enhancement` | CLOSED |
 | `#10` | [문서] 평가 기준에 맞게 README.md 개편 | `Kerfuffle-9999` | `documentation` | CLOSED |
 | `#15` | [문서] README.md 회고 항목 제거 | `Kerfuffle-9999` | `documentation` | CLOSED |
-| `#18` | [기능] 다크 모드 전환 기능 추가 | `mcwmcw68` | `enhancement` | OPEN |
-| `#21` | [문서] README.md 최신 기능 및 GitHub 활동 내역 반영 | `Kerfuffle-9999` | `documentation` | OPEN |
+| `#18` | [기능] 다크 모드 전환 기능 추가 | `mcwmcw68` | `enhancement` | CLOSED |
+| `#21` | [문서] README.md 최신 기능 및 GitHub 활동 내역 반영 | `Kerfuffle-9999` | `documentation` | CLOSED |
+| `#23` | [버그] 다크 모드 전환 시 버튼 및 하단 영역 미적용 수정 | `Kerfuffle-9999` | `bug` | CLOSED |
+| `#25` | [문서] README.md에 다크 모드 개선(PR `#24`) 반영 | `Kerfuffle-9999` | `documentation` | OPEN |
 
 ### Pull Request 목록
 | 번호 | 제목 | 작성자 | 브랜치 | 상태 | 병합일 |
@@ -183,6 +188,8 @@ household-ledger/
 | `#17` | 거래 목록 정렬·필터 초기화 기능 추가 및 글꼴·표 UI 개선 | `qp857721-crypto` | `qp857721-crypto:patch-1` → `main` | MERGED | 2026-12-16 |
 | `#19` | feat: 다크 모드 전환 기능 추가 | `mcwmcw68` | `feature/dark-mode` → `main` | MERGED | 2026-12-16 |
 | `#20` | README 활동 요약 및 팀원 기여 내역 업데이트 | `qp857721-crypto` | `qp857721-crypto:patch-2` → `main` | MERGED | 2026-12-16 |
+| `#22` | docs: README.md 최신 기능 및 GitHub 활동 내역 반영 | `Kerfuffle-9999` | `docs/update-readme` → `main` | MERGED | 2026-12-16 |
+| `#24` | fix: 다크 모드 전체 영역(버튼·카드·하단부) 적용 개선 | `Kerfuffle-9999` | `fix/dark-mode` → `main` | MERGED | 2026-12-16 |
 
 ### 주요 커밋 기록 (`main` 기준, PR 병합 단위 요약)
 | 날짜 | 주요 커밋 해시 | 작성자 | 작업 내용 |
@@ -200,6 +207,8 @@ household-ledger/
 | 2026-12-16 | `5e0cc70`~`3ec134e`, `bb4f0de` (`#17`) | `qp857721-crypto` | 거래 목록 정렬·필터 초기화 기능 추가, Pretendard 글꼴 적용 및 표·필터 UI 가독성 개선 |
 | 2026-12-16 | `50fa636`, `2e04d46` (`#20`) | `qp857721-crypto` | `README.md` 활동 요약 및 팀원 기여 내역 업데이트 |
 | 2026-12-16 | `8eb6155`~`02e5215`, `c5a31d1` (`#19`) | `mcwmcw68` | 다크 모드 전환 버튼·테마 스타일·`localStorage` 상태 저장 구현 및 README 기여 내역 반영 |
+| 2026-12-16 | `c3df382`, `1ddc809` (`#22`) | `Kerfuffle-9999` | `README.md` 최신 기능·파일 구조 및 GitHub 활동 내역 동기화 |
+| 2026-12-16 | `db866f6`, `be20039`, `5ede08f` (`#24`) | `Kerfuffle-9999` | CSS 변수 기반 다크 모드 전체 영역(버튼·카드·하단부) 개선 및 `html`·`body` 상태 동기화 |
 
 ---
 
@@ -210,7 +219,7 @@ household-ledger/
 | 양시우 | 기획 | `qp857721-crypto` | 5건 | PR `#17`, `#20` — 프로젝트 기획 및 사용성 검토, 거래 목록 정렬(최신순·오래된순·금액 높은순)·날짜 구분(`~`)·필터 초기화 기능 추가, 필터 바·표 열 간격 보정 및 Pretendard 글꼴·글자 크기 가독성 개선, README 활동 요약·기여 내역 반영 |
 | 오성택 | 콘텐츠설계 | | | |
 | 문찬우 | HTML | `mcwmcw68` | 4건 | Issue `#18` / PR `#19` — 다크 모드 전환 버튼(`index.html`), 다크 테마 스타일(`css/style.css`), 테마 상태 저장 스크립트(`js/dark-mode.js`) 구현 및 README 기여 내역 반영 |
-| 김민수 | CSS | `Kerfuffle-9999` | 33건 (일반 23 / 병합 10) | Issue `#3`, `#5`, `#6`, `#7`, `#8`, `#10`, `#15`, `#21` / PR `#4`, `#9`, `#11`, `#12`, `#13`, `#14`, `#16` — 초기 `.xlsx`·`.csv` 파서 및 가계부 화면·종이 장부 CSS 구현, 저장소 정비(`LICENSE`, 템플릿, `AGENTS.md`, `.gitignore`), 월별 조회, 카테고리 자동 분류·변경, 카테고리별 지출 막대, CSV 내보내기(UTF-8 BOM), README 문서 정비 및 PR 병합 관리 |
+| 김민수 | CSS | `Kerfuffle-9999` | 38건 (일반 26 / 병합 12) | Issue `#3`, `#5`, `#6`, `#7`, `#8`, `#10`, `#15`, `#21`, `#23`, `#25` / PR `#4`, `#9`, `#11`, `#12`, `#13`, `#14`, `#16`, `#22`, `#24` — 초기 `.xlsx`·`.csv` 파서 및 가계부 화면·종이 장부 CSS 구현, 저장소 정비(`LICENSE`, 템플릿, `AGENTS.md`, `.gitignore`), 월별 조회, 카테고리 자동 분류·변경, 카테고리별 지출 막대, CSV 내보내기(UTF-8 BOM), 다크 모드 전체 영역 CSS 변수 재구성, README 문서 정비 및 PR 병합 관리 |
 | 김성민 | JS | `k-sm-1` | 3건 (일반 2 / 병합 1) | Issue `#1` / PR `#2` — JS 모듈 고도화(검색·유형/기간 필터, 개별 거래 수정·삭제, 중복 파일 업로드 방지, 금융사별 별칭·인코딩 폴백 확장), 초기 `README.md` 작성 |
 
 ---

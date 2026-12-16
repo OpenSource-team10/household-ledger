@@ -223,6 +223,10 @@
         elements.netTotal.classList.add('expense');
       }
     }
+    
+    window.dispatchEvent(new CustomEvent('ledger:updated', {
+      detail: { selectedMonth, income, expense, balance }
+    }));
   }
 
   function renderCategorySummary() {
@@ -599,6 +603,8 @@
     renderCategorySummary();
     renderLedger();
   }
+
+  Ledger.refreshApp = renderAll;
 
   // ==========================================
   // 8. 파일 읽기

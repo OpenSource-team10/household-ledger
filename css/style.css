@@ -675,6 +675,13 @@ body {
   font-size: 13px;
 }
 
+/* 다크 모드 전환 버튼: '다크 모드'/'라이트 모드' 전환 시 가로 폭 흔들림 방지 */
+#dark-mode-toggle {
+  min-width: 104px;
+  text-align: center;
+  white-space: nowrap;
+}
+
 /* 다크 모드 입력창·드롭다운 가독성 보정 */
 input::placeholder {
   color: var(--text);

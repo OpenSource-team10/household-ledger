@@ -51,6 +51,22 @@
         </div>
       </section>
 
+      <!-- 지출 요약 통계 카드 -->
+      <section id="summary-stats" class="summary-stats" aria-label="지출 요약 통계">
+        <div class="stat-card">
+          <span class="stat-label">총 거래 건수</span>
+          <strong id="stat-total-count" class="stat-value">0건</strong>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">최대 지출 금액</span>
+          <strong id="stat-max-expense" class="stat-value">0원</strong>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">건당 평균 지출</span>
+          <strong id="stat-avg-expense" class="stat-value">0원</strong>
+        </div>
+      </section>
+      
       <!-- 카테고리별 지출 합계 (순수 HTML/CSS 막대) -->
       <section id="categorySummarySection" class="category-summary-section" aria-label="카테고리별 지출 합계">
         <div class="section-bar">
@@ -160,6 +176,7 @@
   <script src="js/csv-exporter.js" defer></script>
   <script src="js/app.js" defer></script>
   <script src="js/ledger-extras.js" defer></script>
+  <script src="js/summary-stats.js" defer></script>
   <script src="js/dark-mode.js" defer></script>
   <script src="js/table-sort.js" defer></script>
 </body>

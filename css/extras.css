@@ -1,0 +1,220 @@
+/* ==========================================
+   추가 기능 스타일 (인쇄 / 예산 관리 / 수동 거래 입력)
+   ========================================== */
+
+.print-only-meta {
+  display: none;
+  margin: 4px 0 0;
+  font-size: 12px;
+  opacity: 0.8;
+}
+
+/* 1. 월별 예산 관리 */
+.budget-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.budget-input {
+  width: 220px;
+  max-width: 100%;
+}
+
+.budget-result {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.budget-summary-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.budget-usage-text {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.budget-remain {
+  font-weight: 600;
+  color: #1F5FA8;
+  font-variant-numeric: tabular-nums;
+}
+
+.budget-over {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.budget-bar-track {
+  width: 100%;
+  height: 12px;
+  border-radius: 999px;
+  background: rgba(128, 128, 128, 0.2);
+  overflow: hidden;
+}
+
+.budget-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+
+.budget-bar-fill.is-safe {
+  background: #1F5FA8;
+}
+
+.budget-bar-fill.is-warn {
+  background: #C87A19;
+}
+
+.budget-bar-fill.is-over {
+  background: #B03A2E;
+}
+
+/* 2. 거래내역 직접 추가 (수동 입력) */
+.ledger-bar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.manual-entry-panel {
+  margin: 10px 0 14px;
+  padding: 14px;
+  border: 1px solid rgba(128, 128, 128, 0.3);
+  border-radius: 6px;
+  background: rgba(128, 128, 128, 0.05);
+}
+
+.manual-entry-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+  align-items: end;
+}
+
+.manual-entry-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.manual-entry-field > span {
+  font-weight: 600;
+}
+
+.manual-entry-field input,
+.manual-entry-field select {
+  width: 100%;
+  min-width: 0;
+  flex: none;
+  box-sizing: border-box;
+}
+
+.manual-entry-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+/* 다크 모드 보정 */
+body.dark-mode .budget-remain,
+html.dark-mode .budget-remain,
+[data-theme="dark"] .budget-remain {
+  color: #6EA8FE;
+}
+
+body.dark-mode .manual-entry-panel,
+html.dark-mode .manual-entry-panel,
+[data-theme="dark"] .manual-entry-panel {
+  border-color: rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+/* 3. 월간 리포트 인쇄 / PDF 저장 전용 스타일 */
+@media print {
+  @page {
+    margin: 12mm;
+  }
+
+  html,
+  body,
+  .page {
+    background: #ffffff !important;
+    color: #111111 !important;
+    box-shadow: none !important;
+    max-width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .header-actions,
+  .header-note,
+  .month-bar,
+  .upload-section,
+  #manualMappingSection,
+  #ledgerFilterArea,
+  #toggleManualEntryBtn,
+  #manualEntryPanel,
+  .budget-form,
+  .col-source .btn,
+  .status-message {
+    display: none !important;
+  }
+
+  .print-only-meta {
+    display: block !important;
+  }
+
+  .summary-card,
+  .category-summary-section,
+  .budget-section {
+    background: #ffffff !important;
+    border-color: #cccccc !important;
+    break-inside: avoid;
+  }
+
+  .category-bar-fill,
+  .budget-bar-fill {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .table-scroll {
+    overflow: visible !important;
+  }
+
+  .ledger-table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+    font-size: 12px !important;
+  }
+
+  .ledger-table thead {
+    display: table-header-group;
+  }
+
+  .ledger-table tr {
+    break-inside: avoid;
+  }
+
+  .category-select {
+    appearance: none;
+    -webkit-appearance: none;
+    border: none !important;
+    background: transparent !important;
+    color: #111111 !important;
+    padding: 0 !important;
+  }
+}

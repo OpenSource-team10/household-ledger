@@ -701,6 +701,35 @@ html.dark-mode .ledger-table {
   border-top-color: var(--border);
 }
 
+/* 거래 목록 정렬 헤더 */
+.ledger-table thead th.sortable {
+  cursor: pointer;
+  user-select: none;
+  position: relative;
+  transition: opacity 0.15s ease;
+}
+
+.ledger-table thead th.sortable:hover {
+  opacity: 0.75;
+}
+
+.ledger-table thead th.sortable::after {
+  content: ' ⇅';
+  font-size: 0.8em;
+  opacity: 0.45;
+  margin-left: 4px;
+}
+
+.ledger-table thead th.sortable[data-sort='asc']::after {
+  content: ' ▲';
+  opacity: 1;
+}
+
+.ledger-table thead th.sortable[data-sort='desc']::after {
+  content: ' ▼';
+  opacity: 1;
+}
+
 /* 지출 요약 통계 카드 */
 .summary-stats {
   display: grid;

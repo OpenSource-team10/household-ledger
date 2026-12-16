@@ -10,11 +10,26 @@
 
 :root {
   --bg: #FAF8F3;
+  --surface: #FAF8F3;
   --text: #222222;
   --border: #D9D4C7;
   --income: #1F5FA8;
   --expense: #B03A2E;
   --accent: #1F5FA8;
+  color-scheme: light;
+}
+
+/* 다크 모드: CSS 변수를 일괄 재정의해 버튼·카드·입력창·표·하단부 전체에 적용 */
+html.dark-mode,
+body.dark-mode {
+  --bg: #181715;
+  --surface: #22201D;
+  --text: #ECE9E2;
+  --border: #3D3933;
+  --income: #6FA8E8;
+  --expense: #E07A70;
+  --accent: #6FA8E8;
+  color-scheme: dark;
 }
 
 *,
@@ -25,6 +40,7 @@
 
 html,
 body {
+  min-height: 100%;
   margin: 0;
   padding: 0;
   background-color: var(--bg);
@@ -80,7 +96,7 @@ body {
   font-weight: 600;
   line-height: 1.4;
   color: var(--text);
-  background-color: var(--bg);
+  background-color: var(--surface);
   border: 1px solid var(--border);
   border-radius: 4px;
   cursor: pointer;
@@ -128,7 +144,7 @@ body {
   margin-bottom: 12px;
   border: 1px solid var(--border);
   border-radius: 4px;
-  background-color: var(--bg);
+  background-color: var(--surface);
 }
 
 .month-controls {
@@ -150,7 +166,7 @@ body {
   font-size: 13px;
   font-variant-numeric: tabular-nums;
   color: var(--text);
-  background-color: var(--bg);
+  background-color: var(--surface);
   border: 1px solid var(--border);
   border-radius: 3px;
 }
@@ -178,7 +194,7 @@ body {
   padding: 12px 14px;
   border: 1px solid var(--border);
   border-radius: 4px;
-  background-color: var(--bg);
+  background-color: var(--surface);
 }
 
 .summary-label {
@@ -213,7 +229,7 @@ body {
   padding: 12px 14px;
   border: 1px solid var(--border);
   border-radius: 4px;
-  background-color: var(--bg);
+  background-color: var(--surface);
 }
 
 .category-bar-list {
@@ -292,10 +308,11 @@ body {
   padding: 12px 14px;
   border: 1px dashed var(--border);
   border-radius: 4px;
-  background-color: var(--bg);
+  background-color: var(--surface);
 }
 
-.drop-zone.is-dragover {
+.drop-zone.is-dragover,
+.drop-zone.drag-over {
   border-style: solid;
   border-color: var(--accent);
 }
@@ -319,7 +336,7 @@ body {
   border: 1px solid var(--border);
   border-left: 3px solid var(--accent);
   border-radius: 3px;
-  background-color: var(--bg);
+  background-color: var(--surface);
   white-space: pre-line;
 }
 
@@ -339,7 +356,7 @@ body {
   padding: 14px;
   border: 1px solid var(--accent);
   border-radius: 4px;
-  background-color: var(--bg);
+  background-color: var(--surface);
 }
 
 .mapping-header h2 {
@@ -373,7 +390,7 @@ body {
   font-family: inherit;
   font-size: 13px;
   color: var(--text);
-  background-color: var(--bg);
+  background-color: var(--surface);
   border: 1px solid var(--border);
   border-radius: 3px;
 }
@@ -475,7 +492,7 @@ body {
   font-family: inherit;
   font-size: 12px;
   color: var(--text);
-  background-color: var(--bg);
+  background-color: var(--surface);
   border: 1px solid var(--border);
   border-radius: 3px;
 }
@@ -563,7 +580,7 @@ body {
   font-size: 13px;
   line-height: 1.4;
   color: var(--text);
-  background-color: var(--bg);
+  background-color: var(--surface);
   border: 1px solid var(--border);
   border-radius: 3px;
 }
@@ -658,46 +675,21 @@ body {
   font-size: 13px;
 }
 
-/* 다크 모드 전환 버튼 스타일 */
-#dark-mode-toggle {
-  padding: 6px 12px;
-  border: 1px solid #ccc;
-  border-radius: 6px;
-  background-color: #ffffff;
-  color: #333333;
-  cursor: pointer;
-  font-size: 14px;
-  transition: background-color 0.2s, color 0.2s;
+/* 다크 모드 입력창·드롭다운 가독성 보정 */
+input::placeholder {
+  color: var(--text);
+  opacity: 0.55;
 }
 
-#dark-mode-toggle:hover {
-  background-color: #f0f0f0;
+select option {
+  background-color: var(--surface);
+  color: var(--text);
 }
 
-/* 다크 모드 활성화 시 적용되는 스타일 */
-body.dark-mode {
-  background-color: #121212;
-  color: #e0e0e0;
+html.dark-mode .ledger-table thead th {
+  border-bottom-color: var(--border);
 }
 
-body.dark-mode #dark-mode-toggle {
-  background-color: #2c2c2c;
-  color: #ffffff;
-  border-color: #555555;
-}
-
-body.dark-mode table,
-body.dark-mode th,
-body.dark-mode td {
-  background-color: #1e1e1e;
-  color: #e0e0e0;
-  border-color: #333333;
-}
-
-body.dark-mode input,
-body.dark-mode select,
-body.dark-mode textarea {
-  background-color: #2c2c2c;
-  color: #ffffff;
-  border: 1px solid #555555;
+html.dark-mode .ledger-table {
+  border-top-color: var(--border);
 }

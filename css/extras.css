@@ -1,5 +1,6 @@
 /* ==========================================
    추가 기능 스타일 (인쇄 / 예산 관리 / 수동 거래 입력)
+   - style.css의 종이 가계부·다크 모드 CSS 변수를 그대로 사용해 톤 통일
    ========================================== */
 
 .print-only-meta {
@@ -45,39 +46,41 @@
 
 .budget-remain {
   font-weight: 600;
-  color: #1F5FA8;
+  color: var(--income);
   font-variant-numeric: tabular-nums;
 }
 
 .budget-over {
   font-weight: 700;
+  color: var(--expense);
   font-variant-numeric: tabular-nums;
 }
 
 .budget-bar-track {
   width: 100%;
-  height: 12px;
-  border-radius: 999px;
-  background: rgba(128, 128, 128, 0.2);
+  height: 8px;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  background-color: var(--bg);
   overflow: hidden;
 }
 
 .budget-bar-fill {
   height: 100%;
-  border-radius: 999px;
-  transition: width 0.25s ease;
+  min-width: 2px;
+  transition: width 0.2s ease;
 }
 
 .budget-bar-fill.is-safe {
-  background: #1F5FA8;
+  background-color: var(--income);
 }
 
 .budget-bar-fill.is-warn {
-  background: #C87A19;
+  background-color: var(--text);
 }
 
 .budget-bar-fill.is-over {
-  background: #B03A2E;
+  background-color: var(--expense);
 }
 
 /* 2. 거래내역 직접 추가 (수동 입력) */
@@ -90,9 +93,9 @@
 .manual-entry-panel {
   margin: 10px 0 14px;
   padding: 14px;
-  border: 1px solid rgba(128, 128, 128, 0.3);
-  border-radius: 6px;
-  background: rgba(128, 128, 128, 0.05);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background-color: var(--surface);
 }
 
 .manual-entry-grid {
@@ -126,20 +129,6 @@
   justify-content: flex-end;
   gap: 8px;
   margin-top: 12px;
-}
-
-/* 다크 모드 보정 */
-body.dark-mode .budget-remain,
-html.dark-mode .budget-remain,
-[data-theme="dark"] .budget-remain {
-  color: #6EA8FE;
-}
-
-body.dark-mode .manual-entry-panel,
-html.dark-mode .manual-entry-panel,
-[data-theme="dark"] .manual-entry-panel {
-  border-color: rgba(255, 255, 255, 0.18);
-  background: rgba(255, 255, 255, 0.04);
 }
 
 /* 3. 월간 리포트 인쇄 / PDF 저장 전용 스타일 */
@@ -178,6 +167,7 @@ html.dark-mode .manual-entry-panel,
   }
 
   .summary-card,
+  .stat-card,
   .category-summary-section,
   .budget-section {
     background: #ffffff !important;

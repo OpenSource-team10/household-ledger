@@ -116,6 +116,8 @@
 .manual-entry-field input,
 .manual-entry-field select {
   width: 100%;
+  min-width: 0;
+  flex: none;
   box-sizing: border-box;
 }
 

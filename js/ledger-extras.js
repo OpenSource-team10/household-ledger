@@ -129,8 +129,8 @@
           type="number"
           id="budgetInput"
           class="filter-input budget-input"
-          min="0"
-          step="10000"
+          min="1"
+          step="1"
           placeholder="목표 예산 입력 (원)"
           aria-label="목표 예산 금액"
         />
@@ -313,7 +313,7 @@
         </label>
         <label class="manual-entry-field">
           <span>금액 (원)</span>
-          <input type="number" id="manualAmount" class="filter-input" min="1" step="100" placeholder="예: 9500" required />
+          <input type="number" id="manualAmount" class="filter-input" min="1" step="1" placeholder="예: 9500" required />
         </label>
         <label class="manual-entry-field">
           <span>카테고리</span>

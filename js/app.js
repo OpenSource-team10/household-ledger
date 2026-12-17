@@ -14,6 +14,7 @@
     !Ledger.monthly ||
     !Ledger.category ||
     !Ledger.categorySummary ||
+    !Ledger.categoryBudget ||
     !Ledger.csvExporter ||
     !Ledger.calendar ||
     typeof Ledger.parseTableRows !== 'function'
@@ -26,6 +27,7 @@
   const MONTHLY = Ledger.monthly;
   const CATEGORY = Ledger.category;
   const CATEGORY_SUMMARY = Ledger.categorySummary;
+  const CATEGORY_BUDGET = Ledger.categoryBudget;
   const CSV_EXPORTER = Ledger.csvExporter;
   const CALENDAR = Ledger.calendar;
 
@@ -64,6 +66,18 @@
 
     categorySummaryList:
       document.getElementById('categorySummaryList'),
+
+    categoryBudgetForm:
+      document.getElementById('categoryBudgetForm'),
+
+    catBudgetSelect:
+      document.getElementById('catBudgetSelect'),
+
+    catBudgetInput:
+      document.getElementById('catBudgetInput'),
+
+    catBudgetDeleteBtn:
+      document.getElementById('catBudgetDeleteBtn'),
 
     dropZone: document.getElementById('dropZone'),
     fileSelectBtn: document.getElementById('fileSelectBtn'),
@@ -290,8 +304,43 @@
     }));
   }
 
+  function populateCategoryBudgetSelect() {
+    const select = elements.catBudgetSelect;
+    if (!select) return;
+
+    select.innerHTML = '';
+    CATEGORY.CATEGORIES
+      .filter(name => name !== '급여·수입')
+      .forEach(name => {
+        const option = document.createElement('option');
+        option.value = name;
+        option.textContent = name;
+        select.appendChild(option);
+      });
+  }
+
+  function syncCategoryBudgetForm() {
+    const select = elements.catBudgetSelect;
+    const input = elements.catBudgetInput;
+    const deleteBtn = elements.catBudgetDeleteBtn;
+    if (!select) return;
+
+    const budgets = CATEGORY_BUDGET.getMonthBudgets(selectedMonth);
+    const currentAmount = Number(budgets[select.value] || 0);
+
+    if (input && document.activeElement !== input) {
+      input.value = currentAmount > 0 ? String(currentAmount) : '';
+    }
+
+    if (deleteBtn) {
+      deleteBtn.hidden = !(currentAmount > 0);
+    }
+  }
+
   function renderCategorySummary() {
     if (!elements.categorySummaryList) return;
+
+    syncCategoryBudgetForm();
 
     const monthlyEntries = MONTHLY.filterEntriesByMonth(
       entries,
@@ -301,6 +350,32 @@
     const { totalExpense, items } =
       CATEGORY_SUMMARY.aggregateExpensesByCategory(monthlyEntries);
 
+    const monthBudgets = CATEGORY_BUDGET.getMonthBudgets(selectedMonth);
+
+    // 지출이 있는 항목과 세부 예산이 설정된 항목을 통합
+    const mergedMap = new Map();
+    items.forEach(item => {
+      mergedMap.set(item.category, { ...item });
+    });
+
+    Object.keys(monthBudgets).forEach(cat => {
+      if (!mergedMap.has(cat) && Number(monthBudgets[cat]) > 0) {
+        mergedMap.set(cat, {
+          category: cat,
+          amount: 0,
+          count: 0,
+          percent: 0
+        });
+      }
+    });
+
+    const mergedItems = Array.from(mergedMap.values()).sort((a, b) => {
+      if (b.amount !== a.amount) {
+        return b.amount - a.amount;
+      }
+      return a.category.localeCompare(b.category, 'ko');
+    });
+
     if (elements.categorySummaryMeta) {
       const periodLabel = MONTHLY.formatMonthLabel(selectedMonth);
       elements.categorySummaryMeta.textContent =
@@ -309,7 +384,7 @@
 
     elements.categorySummaryList.innerHTML = '';
 
-    if (items.length === 0) {
+    if (mergedItems.length === 0) {
       const empty = document.createElement('p');
       empty.className = 'category-bar-empty';
       empty.textContent = '표시할 지출 내역이 없습니다.';
@@ -317,26 +392,69 @@
       return;
     }
 
-    items.forEach(item => {
+    mergedItems.forEach(item => {
+      const budgetAmount = Number(monthBudgets[item.category] || 0);
+      const evalInfo = CATEGORY_BUDGET.evaluate(item.amount, budgetAmount);
+
+      const wrapper = document.createElement('div');
+      wrapper.className = 'category-bar-item';
+
       const row = document.createElement('div');
       row.className = 'category-bar-row';
 
-      const widthPercent = Math.max(0, Math.min(100, item.percent));
+      if (evalInfo) {
+        const widthPercent = Math.max(0, Math.min(100, evalInfo.ratio));
+        const statusClass = `is-${evalInfo.status}`;
+        const statusTextClass = `cat-status-${evalInfo.status}`;
+        const statusTag =
+          evalInfo.status === 'over'
+            ? `초과 +${formatMoney(Math.abs(evalInfo.diff))}`
+            : (evalInfo.status === 'warn'
+              ? `주의 · 남은 예산 ${formatMoney(evalInfo.diff)}`
+              : `남은 예산 ${formatMoney(evalInfo.diff)}`);
 
-      row.innerHTML = `
-        <div class="category-bar-label">
-          ${escapeHTML(item.category)}
-          <span class="category-bar-count">(${item.count}건)</span>
-        </div>
-        <div class="category-bar-track" aria-hidden="true">
-          <div class="category-bar-fill" style="width:${widthPercent}%"></div>
-        </div>
-        <div class="category-bar-value expense">
-          ${formatMoney(item.amount)}<span class="category-bar-percent">${CATEGORY_SUMMARY.formatPercent(item.percent)}</span>
-        </div>
-      `;
+        row.innerHTML = `
+          <div class="category-bar-label">
+            ${escapeHTML(item.category)}
+            <span class="category-bar-count">(${item.count}건)</span>
+          </div>
+          <div class="category-bar-track" aria-hidden="true">
+            <div class="category-bar-fill ${statusClass}" style="width:${widthPercent}%"></div>
+          </div>
+          <div class="category-bar-value ${evalInfo.status === 'over' ? 'expense' : ''}">
+            ${formatMoney(item.amount)}<span class="category-bar-percent">${CATEGORY_SUMMARY.formatPercent(evalInfo.ratio)}</span>
+          </div>
+        `;
 
-      elements.categorySummaryList.appendChild(row);
+        const meta = document.createElement('div');
+        meta.className = 'category-budget-meta';
+        meta.innerHTML = `
+          <span>세부 예산 ${formatMoney(evalInfo.budget)} 중 ${formatMoney(evalInfo.spent)} 사용 (${CATEGORY_SUMMARY.formatPercent(evalInfo.ratio)})</span>
+          <span class="${statusTextClass}">${statusTag}</span>
+        `;
+
+        wrapper.appendChild(row);
+        wrapper.appendChild(meta);
+      } else {
+        const widthPercent = Math.max(0, Math.min(100, item.percent));
+
+        row.innerHTML = `
+          <div class="category-bar-label">
+            ${escapeHTML(item.category)}
+            <span class="category-bar-count">(${item.count}건)</span>
+          </div>
+          <div class="category-bar-track" aria-hidden="true">
+            <div class="category-bar-fill" style="width:${widthPercent}%"></div>
+          </div>
+          <div class="category-bar-value expense">
+            ${formatMoney(item.amount)}<span class="category-bar-percent">${CATEGORY_SUMMARY.formatPercent(item.percent)}</span>
+          </div>
+        `;
+
+        wrapper.appendChild(row);
+      }
+
+      elements.categorySummaryList.appendChild(wrapper);
     });
   }
 
@@ -1519,6 +1637,11 @@
         window.dispatchEvent(new CustomEvent('ledger:cleared'));
       }
 
+      CATEGORY_BUDGET.clearAll();
+      if (elements.catBudgetInput) {
+        elements.catBudgetInput.value = '';
+      }
+
       renderAll();
 
       showStatus(
@@ -1720,6 +1843,46 @@
       handleBulkClearSelection
     );
 
+    elements.catBudgetSelect?.addEventListener('change', () => {
+      syncCategoryBudgetForm();
+    });
+
+    elements.categoryBudgetForm?.addEventListener('submit', event => {
+      event.preventDefault();
+      if (!elements.catBudgetSelect || !elements.catBudgetInput) return;
+
+      const categoryName = elements.catBudgetSelect.value;
+      const amount = Math.round(Number(elements.catBudgetInput.value));
+      if (!Number.isFinite(amount) || amount <= 0) {
+        showStatus('0원보다 큰 카테고리 목표 예산을 입력해 주세요.', 'warning');
+        return;
+      }
+
+      if (CATEGORY_BUDGET.setBudget(selectedMonth, categoryName, amount)) {
+        renderCategorySummary();
+        showStatus(
+          `${MONTHLY.formatMonthLabel(selectedMonth)} "${categoryName}" 예산이 ${formatMoney(amount)}으로 저장되었습니다.`,
+          'success'
+        );
+      }
+    });
+
+    elements.catBudgetDeleteBtn?.addEventListener('click', () => {
+      if (!elements.catBudgetSelect) return;
+
+      const categoryName = elements.catBudgetSelect.value;
+      if (CATEGORY_BUDGET.removeBudget(selectedMonth, categoryName)) {
+        if (elements.catBudgetInput) {
+          elements.catBudgetInput.value = '';
+        }
+        renderCategorySummary();
+        showStatus(
+          `${MONTHLY.formatMonthLabel(selectedMonth)} "${categoryName}" 예산이 삭제되었습니다.`,
+          'info'
+        );
+      }
+    });
+
     setupDragAndDrop();
   }
 
@@ -1729,6 +1892,7 @@
 
   function init() {
     populateBulkCategorySelect();
+    populateCategoryBudgetSelect();
     createFilterUI();
     setupEvents();
 

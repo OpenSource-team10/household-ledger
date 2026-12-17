@@ -73,6 +73,20 @@
           <h2>카테고리별 지출 합계</h2>
           <span id="categorySummaryMeta" class="entry-count">지출 합계 0원</span>
         </div>
+        <form id="categoryBudgetForm" class="cat-budget-form">
+          <select id="catBudgetSelect" class="filter-select" aria-label="세부 예산 카테고리"></select>
+          <input
+            type="number"
+            id="catBudgetInput"
+            class="filter-input cat-budget-input"
+            min="1"
+            step="1"
+            placeholder="카테고리 목표 예산 (원)"
+            aria-label="카테고리 목표 예산 금액"
+          >
+          <button type="submit" class="btn btn-accent btn-sm">세부 예산 저장</button>
+          <button type="button" id="catBudgetDeleteBtn" class="btn btn-sm" hidden>예산 삭제</button>
+        </form>
         <div id="categorySummaryList" class="category-bar-list">
           <p class="category-bar-empty">표시할 지출 내역이 없습니다.</p>
         </div>
@@ -217,6 +231,7 @@
   <script src="js/storage.js" defer></script>
   <script src="js/monthly-filter.js" defer></script>
   <script src="js/category-summary.js" defer></script>
+  <script src="js/category-budget.js" defer></script>
   <script src="js/csv-exporter.js" defer></script>
   <script src="js/calendar-view.js" defer></script>
   <script src="js/app.js" defer></script>

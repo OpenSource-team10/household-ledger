@@ -325,6 +325,64 @@
   }
 }
 
+/* 2-3. 카테고리별 세부 예산 폼 및 항목별 소진율 표시 */
+.cat-budget-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+
+.cat-budget-input {
+  width: 200px;
+  max-width: 100%;
+  flex: 0 1 200px;
+}
+
+.category-bar-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.category-bar-fill.is-safe {
+  background-color: var(--income);
+}
+
+.category-bar-fill.is-warn {
+  background-color: var(--text);
+}
+
+.category-bar-fill.is-over {
+  background-color: var(--expense);
+}
+
+.category-budget-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 10px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.88;
+}
+
+.cat-status-safe {
+  color: var(--income);
+  font-weight: 600;
+}
+
+.cat-status-warn {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.cat-status-over {
+  color: var(--expense);
+  font-weight: 700;
+}
+
 /* 3. 월간 리포트 인쇄 / PDF 저장 전용 스타일 */
 @media print {
   @page {
@@ -351,6 +409,7 @@
   #toggleManualEntryBtn,
   #manualEntryPanel,
   .budget-form,
+  .cat-budget-form,
   .bulk-action-bar,
   .view-tabs,
   .calendar-nav,

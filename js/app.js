@@ -14,7 +14,9 @@
     !Ledger.monthly ||
     !Ledger.category ||
     !Ledger.categorySummary ||
+    !Ledger.categoryBudget ||
     !Ledger.csvExporter ||
+    !Ledger.calendar ||
     typeof Ledger.parseTableRows !== 'function'
   ) {
     console.error('Ledger 모듈을 불러오지 못했습니다.');
@@ -25,16 +27,23 @@
   const MONTHLY = Ledger.monthly;
   const CATEGORY = Ledger.category;
   const CATEGORY_SUMMARY = Ledger.categorySummary;
+  const CATEGORY_BUDGET = Ledger.categoryBudget;
   const CSV_EXPORTER = Ledger.csvExporter;
+  const CALENDAR = Ledger.calendar;
 
   let entries = STORAGE.loadEntries();
   let pendingMappings = [];
   let currentMapping = null;
   let selectedMonth = 'all';
+  let viewMode = 'list';
+  let calendarMonth = '';
+  let selectedCalendarDate = '';
   let searchKeyword = '';
   let filterType = 'all';
 
   const uploadedFiles = new Set();
+  const selectedEntryIds = new Set();
+  let lastFilteredIds = [];
 
   // ==========================================
   // 2. HTML 요소 연결
@@ -57,6 +66,18 @@
 
     categorySummaryList:
       document.getElementById('categorySummaryList'),
+
+    categoryBudgetForm:
+      document.getElementById('categoryBudgetForm'),
+
+    catBudgetSelect:
+      document.getElementById('catBudgetSelect'),
+
+    catBudgetInput:
+      document.getElementById('catBudgetInput'),
+
+    catBudgetDeleteBtn:
+      document.getElementById('catBudgetDeleteBtn'),
 
     dropZone: document.getElementById('dropZone'),
     fileSelectBtn: document.getElementById('fileSelectBtn'),
@@ -99,6 +120,60 @@
 
     entryCount:
       document.getElementById('entryCount'),
+
+    viewModeListBtn:
+      document.getElementById('viewModeListBtn'),
+
+    viewModeCalendarBtn:
+      document.getElementById('viewModeCalendarBtn'),
+
+    calendarViewContainer:
+      document.getElementById('calendarViewContainer'),
+
+    calPrevMonthBtn:
+      document.getElementById('calPrevMonthBtn'),
+
+    calNextMonthBtn:
+      document.getElementById('calNextMonthBtn'),
+
+    calMonthTitle:
+      document.getElementById('calMonthTitle'),
+
+    calNoSpendBadge:
+      document.getElementById('calNoSpendBadge'),
+
+    calendarGrid:
+      document.getElementById('calendarGrid'),
+
+    calendarDateFilterBar:
+      document.getElementById('calendarDateFilterBar'),
+
+    calendarSelectedDateText:
+      document.getElementById('calendarSelectedDateText'),
+
+    calendarClearDateBtn:
+      document.getElementById('calendarClearDateBtn'),
+
+    selectAllCheckbox:
+      document.getElementById('selectAllCheckbox'),
+
+    bulkActionBar:
+      document.getElementById('bulkActionBar'),
+
+    bulkSelectedCount:
+      document.getElementById('bulkSelectedCount'),
+
+    bulkCategorySelect:
+      document.getElementById('bulkCategorySelect'),
+
+    bulkCategoryApplyBtn:
+      document.getElementById('bulkCategoryApplyBtn'),
+
+    bulkDeleteBtn:
+      document.getElementById('bulkDeleteBtn'),
+
+    bulkClearSelectionBtn:
+      document.getElementById('bulkClearSelectionBtn'),
 
     ledgerTableBody:
       document.getElementById('ledgerTableBody')
@@ -229,8 +304,43 @@
     }));
   }
 
+  function populateCategoryBudgetSelect() {
+    const select = elements.catBudgetSelect;
+    if (!select) return;
+
+    select.innerHTML = '';
+    CATEGORY.CATEGORIES
+      .filter(name => name !== '급여·수입')
+      .forEach(name => {
+        const option = document.createElement('option');
+        option.value = name;
+        option.textContent = name;
+        select.appendChild(option);
+      });
+  }
+
+  function syncCategoryBudgetForm() {
+    const select = elements.catBudgetSelect;
+    const input = elements.catBudgetInput;
+    const deleteBtn = elements.catBudgetDeleteBtn;
+    if (!select) return;
+
+    const budgets = CATEGORY_BUDGET.getMonthBudgets(selectedMonth);
+    const currentAmount = Number(budgets[select.value] || 0);
+
+    if (input && document.activeElement !== input) {
+      input.value = currentAmount > 0 ? String(currentAmount) : '';
+    }
+
+    if (deleteBtn) {
+      deleteBtn.hidden = !(currentAmount > 0);
+    }
+  }
+
   function renderCategorySummary() {
     if (!elements.categorySummaryList) return;
+
+    syncCategoryBudgetForm();
 
     const monthlyEntries = MONTHLY.filterEntriesByMonth(
       entries,
@@ -240,6 +350,32 @@
     const { totalExpense, items } =
       CATEGORY_SUMMARY.aggregateExpensesByCategory(monthlyEntries);
 
+    const monthBudgets = CATEGORY_BUDGET.getMonthBudgets(selectedMonth);
+
+    // 지출이 있는 항목과 세부 예산이 설정된 항목을 통합
+    const mergedMap = new Map();
+    items.forEach(item => {
+      mergedMap.set(item.category, { ...item });
+    });
+
+    Object.keys(monthBudgets).forEach(cat => {
+      if (!mergedMap.has(cat) && Number(monthBudgets[cat]) > 0) {
+        mergedMap.set(cat, {
+          category: cat,
+          amount: 0,
+          count: 0,
+          percent: 0
+        });
+      }
+    });
+
+    const mergedItems = Array.from(mergedMap.values()).sort((a, b) => {
+      if (b.amount !== a.amount) {
+        return b.amount - a.amount;
+      }
+      return a.category.localeCompare(b.category, 'ko');
+    });
+
     if (elements.categorySummaryMeta) {
       const periodLabel = MONTHLY.formatMonthLabel(selectedMonth);
       elements.categorySummaryMeta.textContent =
@@ -248,7 +384,7 @@
 
     elements.categorySummaryList.innerHTML = '';
 
-    if (items.length === 0) {
+    if (mergedItems.length === 0) {
       const empty = document.createElement('p');
       empty.className = 'category-bar-empty';
       empty.textContent = '표시할 지출 내역이 없습니다.';
@@ -256,26 +392,69 @@
       return;
     }
 
-    items.forEach(item => {
+    mergedItems.forEach(item => {
+      const budgetAmount = Number(monthBudgets[item.category] || 0);
+      const evalInfo = CATEGORY_BUDGET.evaluate(item.amount, budgetAmount);
+
+      const wrapper = document.createElement('div');
+      wrapper.className = 'category-bar-item';
+
       const row = document.createElement('div');
       row.className = 'category-bar-row';
 
-      const widthPercent = Math.max(0, Math.min(100, item.percent));
+      if (evalInfo) {
+        const widthPercent = Math.max(0, Math.min(100, evalInfo.ratio));
+        const statusClass = `is-${evalInfo.status}`;
+        const statusTextClass = `cat-status-${evalInfo.status}`;
+        const statusTag =
+          evalInfo.status === 'over'
+            ? `초과 +${formatMoney(Math.abs(evalInfo.diff))}`
+            : (evalInfo.status === 'warn'
+              ? `주의 · 남은 예산 ${formatMoney(evalInfo.diff)}`
+              : `남은 예산 ${formatMoney(evalInfo.diff)}`);
 
-      row.innerHTML = `
-        <div class="category-bar-label">
-          ${escapeHTML(item.category)}
-          <span class="category-bar-count">(${item.count}건)</span>
-        </div>
-        <div class="category-bar-track" aria-hidden="true">
-          <div class="category-bar-fill" style="width:${widthPercent}%"></div>
-        </div>
-        <div class="category-bar-value expense">
-          ${formatMoney(item.amount)}<span class="category-bar-percent">${CATEGORY_SUMMARY.formatPercent(item.percent)}</span>
-        </div>
-      `;
+        row.innerHTML = `
+          <div class="category-bar-label">
+            ${escapeHTML(item.category)}
+            <span class="category-bar-count">(${item.count}건)</span>
+          </div>
+          <div class="category-bar-track" aria-hidden="true">
+            <div class="category-bar-fill ${statusClass}" style="width:${widthPercent}%"></div>
+          </div>
+          <div class="category-bar-value ${evalInfo.status === 'over' ? 'expense' : ''}">
+            ${formatMoney(item.amount)}<span class="category-bar-percent">${CATEGORY_SUMMARY.formatPercent(evalInfo.ratio)}</span>
+          </div>
+        `;
 
-      elements.categorySummaryList.appendChild(row);
+        const meta = document.createElement('div');
+        meta.className = 'category-budget-meta';
+        meta.innerHTML = `
+          <span>세부 예산 ${formatMoney(evalInfo.budget)} 중 ${formatMoney(evalInfo.spent)} 사용 (${CATEGORY_SUMMARY.formatPercent(evalInfo.ratio)})</span>
+          <span class="${statusTextClass}">${statusTag}</span>
+        `;
+
+        wrapper.appendChild(row);
+        wrapper.appendChild(meta);
+      } else {
+        const widthPercent = Math.max(0, Math.min(100, item.percent));
+
+        row.innerHTML = `
+          <div class="category-bar-label">
+            ${escapeHTML(item.category)}
+            <span class="category-bar-count">(${item.count}건)</span>
+          </div>
+          <div class="category-bar-track" aria-hidden="true">
+            <div class="category-bar-fill" style="width:${widthPercent}%"></div>
+          </div>
+          <div class="category-bar-value expense">
+            ${formatMoney(item.amount)}<span class="category-bar-percent">${CATEGORY_SUMMARY.formatPercent(item.percent)}</span>
+          </div>
+        `;
+
+        wrapper.appendChild(row);
+      }
+
+      elements.categorySummaryList.appendChild(wrapper);
     });
   }
 
@@ -472,6 +651,15 @@
 
       const normalizedDate = Ledger.normalizeDate(entry.date);
 
+      if (viewMode === 'calendar') {
+        if (selectedCalendarDate && normalizedDate !== selectedCalendarDate) {
+          return false;
+        }
+        if (!selectedCalendarDate && calendarMonth && !normalizedDate.startsWith(calendarMonth + '-')) {
+          return false;
+        }
+      }
+
       if (startDate && normalizedDate < startDate) {
         return false;
       }
@@ -502,10 +690,54 @@
     return filtered;
   }
 
+  function populateBulkCategorySelect() {
+    const select = elements.bulkCategorySelect;
+    if (!select) return;
+
+    select.innerHTML = '';
+    CATEGORY.CATEGORIES.forEach(name => {
+      const option = document.createElement('option');
+      option.value = name;
+      option.textContent = name;
+      select.appendChild(option);
+    });
+  }
+
+  function syncBulkUI(visibleIds) {
+    const visibleSet = new Set(visibleIds);
+    Array.from(selectedEntryIds).forEach(id => {
+      if (!visibleSet.has(id)) {
+        selectedEntryIds.delete(id);
+      }
+    });
+
+    const selectedCount = selectedEntryIds.size;
+    const totalVisible = visibleIds.length;
+
+    if (elements.selectAllCheckbox) {
+      elements.selectAllCheckbox.disabled = totalVisible === 0;
+      elements.selectAllCheckbox.checked =
+        totalVisible > 0 && selectedCount === totalVisible;
+      elements.selectAllCheckbox.indeterminate =
+        selectedCount > 0 && selectedCount < totalVisible;
+    }
+
+    if (elements.bulkSelectedCount) {
+      elements.bulkSelectedCount.textContent =
+        `${selectedCount.toLocaleString('ko-KR')}건 선택됨`;
+    }
+
+    if (elements.bulkActionBar) {
+      elements.bulkActionBar.hidden = selectedCount === 0;
+    }
+  }
+
   function renderLedger() {
     if (!elements.ledgerTableBody) return;
 
     const filtered = getFilteredEntries();
+    lastFilteredIds = filtered.map(entry => entry.id);
+    syncBulkUI(lastFilteredIds);
 
     elements.ledgerTableBody.innerHTML = '';
 
@@ -515,7 +747,7 @@
       const emptyText = entries.length === 0
         ? '등록된 거래내역이 없습니다. 위에서 .xlsx 또는 .csv 파일을 올려주세요.'
         : '선택한 조건에 해당하는 거래내역이 없습니다.';
-      emptyRow.innerHTML = `<td colspan="6">${emptyText}</td>`;
+      emptyRow.innerHTML = `<td colspan="7">${emptyText}</td>`;
       elements.ledgerTableBody.appendChild(emptyRow);
     }
 
@@ -538,7 +770,18 @@
         return `<option value="${escapeHTML(name)}"${selectedAttr}>${escapeHTML(name)}</option>`;
       }).join('');
 
+      const checkedAttr = selectedEntryIds.has(entry.id) ? ' checked' : '';
+
       row.innerHTML = `
+        <td class="col-select">
+          <input
+            type="checkbox"
+            data-action="select-row"
+            data-id="${escapeHTML(entry.id)}"
+            aria-label="${escapeHTML(entry.description)} 선택"${checkedAttr}
+          />
+        </td>
+
         <td class="col-date">${escapeHTML(entry.date)}</td>
 
         <td class="col-desc">${escapeHTML(entry.description)}</td>
@@ -596,11 +839,105 @@
   // 7. 화면 전체 갱신
   // ==========================================
 
+  function updateViewModeButtons() {
+    const isCalendar = viewMode === 'calendar';
+
+    if (elements.viewModeListBtn) {
+      elements.viewModeListBtn.classList.toggle('is-active', !isCalendar);
+      elements.viewModeListBtn.setAttribute('aria-pressed', String(!isCalendar));
+    }
+
+    if (elements.viewModeCalendarBtn) {
+      elements.viewModeCalendarBtn.classList.toggle('is-active', isCalendar);
+      elements.viewModeCalendarBtn.setAttribute('aria-pressed', String(isCalendar));
+    }
+
+    if (elements.calendarViewContainer) {
+      elements.calendarViewContainer.hidden = !isCalendar;
+    }
+  }
+
+  function renderCalendarView() {
+    updateViewModeButtons();
+
+    if (viewMode !== 'calendar' || !elements.calendarGrid) {
+      return;
+    }
+
+    if (!calendarMonth || (selectedMonth !== 'all' && calendarMonth !== selectedMonth)) {
+      calendarMonth = CALENDAR.resolveDisplayMonth(entries, selectedMonth);
+    }
+
+    if (selectedCalendarDate && !selectedCalendarDate.startsWith(calendarMonth + '-')) {
+      selectedCalendarDate = '';
+    }
+
+    if (elements.calMonthTitle) {
+      elements.calMonthTitle.textContent = MONTHLY.formatMonthLabel(calendarMonth);
+    }
+
+    const { dailyMap, noSpendDays } = CALENDAR.aggregateDailyTotals(entries, calendarMonth);
+
+    if (elements.calNoSpendBadge) {
+      elements.calNoSpendBadge.textContent = `무지출 ${noSpendDays}일`;
+    }
+
+    const cells = CALENDAR.buildCalendarCells(calendarMonth);
+    elements.calendarGrid.innerHTML = '';
+
+    cells.forEach(cell => {
+      if (!cell) {
+        const blank = document.createElement('div');
+        blank.className = 'calendar-day is-empty';
+        blank.setAttribute('aria-hidden', 'true');
+        elements.calendarGrid.appendChild(blank);
+        return;
+      }
+
+      const totals = dailyMap.get(cell.date) || { income: 0, expense: 0, count: 0 };
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'calendar-day';
+      btn.dataset.date = cell.date;
+      if (selectedCalendarDate === cell.date) {
+        btn.classList.add('is-selected');
+      }
+      btn.setAttribute(
+        'aria-label',
+        `${cell.date} 수입 ${formatMoney(totals.income)} 지출 ${formatMoney(totals.expense)}`
+      );
+
+      const incomeHtml = totals.income > 0
+        ? `<span class="calendar-day-income">+${totals.income.toLocaleString('ko-KR')}</span>`
+        : '';
+      const expenseHtml = totals.expense > 0
+        ? `<span class="calendar-day-expense">-${totals.expense.toLocaleString('ko-KR')}</span>`
+        : '';
+
+      btn.innerHTML = `
+        <span class="calendar-day-num">${cell.day}</span>
+        <span class="calendar-day-totals">${incomeHtml}${expenseHtml}</span>
+      `;
+
+      elements.calendarGrid.appendChild(btn);
+    });
+
+    if (elements.calendarDateFilterBar) {
+      elements.calendarDateFilterBar.hidden = !selectedCalendarDate;
+    }
+
+    if (elements.calendarSelectedDateText && selectedCalendarDate) {
+      elements.calendarSelectedDateText.textContent =
+        `${selectedCalendarDate} 상세 거래내역`;
+    }
+  }
+
   function renderAll() {
     refreshEntries();
     renderMonthOptions();
     renderSummary();
     renderCategorySummary();
+    renderCalendarView();
     renderLedger();
   }
 
@@ -1135,6 +1472,18 @@
   }
 
   function handleTableChange(event) {
+    const rowCheckbox = event.target.closest('input[data-action="select-row"]');
+    if (rowCheckbox) {
+      const rowId = rowCheckbox.dataset.id;
+      if (rowCheckbox.checked) {
+        selectedEntryIds.add(rowId);
+      } else {
+        selectedEntryIds.delete(rowId);
+      }
+      syncBulkUI(lastFilteredIds);
+      return;
+    }
+
     const select = event.target.closest('select[data-action="category"]');
 
     if (!select) return;
@@ -1156,6 +1505,92 @@
     } else {
       alert('카테고리 변경에 실패했습니다.');
     }
+  }
+
+  function handleSelectAllChange() {
+    if (!elements.selectAllCheckbox) return;
+
+    const shouldSelect = elements.selectAllCheckbox.checked;
+    selectedEntryIds.clear();
+
+    if (shouldSelect) {
+      lastFilteredIds.forEach(id => selectedEntryIds.add(id));
+    }
+
+    const checkboxes = elements.ledgerTableBody?.querySelectorAll(
+      'input[data-action="select-row"]'
+    ) || [];
+    checkboxes.forEach(box => {
+      box.checked = shouldSelect;
+    });
+
+    syncBulkUI(lastFilteredIds);
+  }
+
+  function handleBulkCategoryApply() {
+    if (selectedEntryIds.size === 0 || !elements.bulkCategorySelect) return;
+
+    const nextCategory = elements.bulkCategorySelect.value;
+    if (!nextCategory) return;
+
+    const current = STORAGE.loadEntries();
+    let updatedCount = 0;
+
+    const nextEntries = current.map(entry => {
+      if (selectedEntryIds.has(entry.id)) {
+        updatedCount += 1;
+        return { ...entry, category: nextCategory };
+      }
+      return entry;
+    });
+
+    if (updatedCount === 0) return;
+
+    if (STORAGE.saveEntries(nextEntries)) {
+      selectedEntryIds.clear();
+      renderAll();
+      showStatus(
+        `선택한 ${updatedCount.toLocaleString('ko-KR')}건의 카테고리를 "${nextCategory}"(으)로 변경했습니다.`,
+        'success'
+      );
+    } else {
+      alert('카테고리 일괄 변경에 실패했습니다.');
+    }
+  }
+
+  function handleBulkDelete() {
+    const count = selectedEntryIds.size;
+    if (count === 0) return;
+
+    const confirmed = confirm(
+      `선택한 ${count.toLocaleString('ko-KR')}건의 거래내역을 삭제하시겠습니까?`
+    );
+    if (!confirmed) return;
+
+    const current = STORAGE.loadEntries();
+    const remaining = current.filter(entry => !selectedEntryIds.has(entry.id));
+
+    if (STORAGE.saveEntries(remaining)) {
+      selectedEntryIds.clear();
+      renderAll();
+      showStatus(
+        `선택한 ${count.toLocaleString('ko-KR')}건의 거래내역을 삭제했습니다.`,
+        'success'
+      );
+    } else {
+      alert('선택 삭제에 실패했습니다.');
+    }
+  }
+
+  function handleBulkClearSelection() {
+    selectedEntryIds.clear();
+    const checkboxes = elements.ledgerTableBody?.querySelectorAll(
+      'input[data-action="select-row"]'
+    ) || [];
+    checkboxes.forEach(box => {
+      box.checked = false;
+    });
+    syncBulkUI(lastFilteredIds);
   }
 
   function handleExportCsv() {
@@ -1191,12 +1626,20 @@
     if (success) {
       entries = [];
       selectedMonth = 'all';
+      calendarMonth = '';
+      selectedCalendarDate = '';
       uploadedFiles.clear();
+      selectedEntryIds.clear();
 
       if (typeof Ledger.clearBudgets === 'function') {
         Ledger.clearBudgets();
       } else {
         window.dispatchEvent(new CustomEvent('ledger:cleared'));
+      }
+
+      CATEGORY_BUDGET.clearAll();
+      if (elements.catBudgetInput) {
+        elements.catBudgetInput.value = '';
       }
 
       renderAll();
@@ -1273,9 +1716,12 @@
       'change',
       event => {
         selectedMonth = event.target.value || 'all';
+        calendarMonth = CALENDAR.resolveDisplayMonth(entries, selectedMonth);
+        selectedCalendarDate = '';
         updateMonthMeta();
         renderSummary();
         renderCategorySummary();
+        renderCalendarView();
         renderLedger();
       }
     );
@@ -1284,12 +1730,78 @@
       'click',
       () => {
         selectedMonth = 'all';
+        calendarMonth = CALENDAR.resolveDisplayMonth(entries, 'all');
+        selectedCalendarDate = '';
         updateMonthMeta();
         renderSummary();
         renderCategorySummary();
+        renderCalendarView();
         renderLedger();
       }
     );
+
+    elements.viewModeListBtn?.addEventListener('click', () => {
+      viewMode = 'list';
+      selectedCalendarDate = '';
+      renderCalendarView();
+      renderLedger();
+    });
+
+    elements.viewModeCalendarBtn?.addEventListener('click', () => {
+      viewMode = 'calendar';
+      calendarMonth = CALENDAR.resolveDisplayMonth(entries, selectedMonth);
+      selectedCalendarDate = '';
+      renderCalendarView();
+      renderLedger();
+    });
+
+    elements.calPrevMonthBtn?.addEventListener('click', () => {
+      calendarMonth = CALENDAR.shiftYearMonth(
+        calendarMonth || CALENDAR.resolveDisplayMonth(entries, selectedMonth),
+        -1
+      );
+      selectedCalendarDate = '';
+      if (selectedMonth !== 'all') {
+        selectedMonth = 'all';
+        updateMonthMeta();
+        renderSummary();
+        renderCategorySummary();
+      }
+      renderCalendarView();
+      renderLedger();
+    });
+
+    elements.calNextMonthBtn?.addEventListener('click', () => {
+      calendarMonth = CALENDAR.shiftYearMonth(
+        calendarMonth || CALENDAR.resolveDisplayMonth(entries, selectedMonth),
+        1
+      );
+      selectedCalendarDate = '';
+      if (selectedMonth !== 'all') {
+        selectedMonth = 'all';
+        updateMonthMeta();
+        renderSummary();
+        renderCategorySummary();
+      }
+      renderCalendarView();
+      renderLedger();
+    });
+
+    elements.calendarGrid?.addEventListener('click', event => {
+      const dayBtn = event.target.closest('button.calendar-day[data-date]');
+      if (!dayBtn) return;
+
+      const clickedDate = dayBtn.dataset.date;
+      selectedCalendarDate = selectedCalendarDate === clickedDate ? '' : clickedDate;
+      renderCalendarView();
+      renderLedger();
+    });
+
+    elements.calendarClearDateBtn?.addEventListener('click', () => {
+      selectedCalendarDate = '';
+      renderCalendarView();
+      renderLedger();
+    });
 
     elements.applyMappingBtn?.addEventListener(
       'click',
@@ -1311,6 +1823,66 @@
       handleTableChange
     );
 
+    elements.selectAllCheckbox?.addEventListener(
+      'change',
+      handleSelectAllChange
+    );
+
+    elements.bulkCategoryApplyBtn?.addEventListener(
+      'click',
+      handleBulkCategoryApply
+    );
+
+    elements.bulkDeleteBtn?.addEventListener(
+      'click',
+      handleBulkDelete
+    );
+
+    elements.bulkClearSelectionBtn?.addEventListener(
+      'click',
+      handleBulkClearSelection
+    );
+
+    elements.catBudgetSelect?.addEventListener('change', () => {
+      syncCategoryBudgetForm();
+    });
+
+    elements.categoryBudgetForm?.addEventListener('submit', event => {
+      event.preventDefault();
+      if (!elements.catBudgetSelect || !elements.catBudgetInput) return;
+
+      const categoryName = elements.catBudgetSelect.value;
+      const amount = Math.round(Number(elements.catBudgetInput.value));
+      if (!Number.isFinite(amount) || amount <= 0) {
+        showStatus('0원보다 큰 카테고리 목표 예산을 입력해 주세요.', 'warning');
+        return;
+      }
+
+      if (CATEGORY_BUDGET.setBudget(selectedMonth, categoryName, amount)) {
+        renderCategorySummary();
+        showStatus(
+          `${MONTHLY.formatMonthLabel(selectedMonth)} "${categoryName}" 예산이 ${formatMoney(amount)}으로 저장되었습니다.`,
+          'success'
+        );
+      }
+    });
+
+    elements.catBudgetDeleteBtn?.addEventListener('click', () => {
+      if (!elements.catBudgetSelect) return;
+
+      const categoryName = elements.catBudgetSelect.value;
+      if (CATEGORY_BUDGET.removeBudget(selectedMonth, categoryName)) {
+        if (elements.catBudgetInput) {
+          elements.catBudgetInput.value = '';
+        }
+        renderCategorySummary();
+        showStatus(
+          `${MONTHLY.formatMonthLabel(selectedMonth)} "${categoryName}" 예산이 삭제되었습니다.`,
+          'info'
+        );
+      }
+    });
+
     setupDragAndDrop();
   }
 
@@ -1319,6 +1891,8 @@
   // ==========================================
 
   function init() {
+    populateBulkCategorySelect();
+    populateCategoryBudgetSelect();
     createFilterUI();
     setupEvents();
 

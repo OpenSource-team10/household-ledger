@@ -106,6 +106,23 @@
     }
   }
 
+  function clearBudgets() {
+    try {
+      localStorage.removeItem(BUDGET_STORAGE_KEY);
+    } catch (error) {
+      console.error('예산 데이터를 초기화하지 못했습니다.', error);
+      return false;
+    }
+
+    const input = document.getElementById('budgetInput');
+    if (input) {
+      input.value = '';
+    }
+
+    renderBudget();
+    return true;
+  }
+
   function setupBudgetFeature() {
     if (document.getElementById('budgetSection')) {
       return;
@@ -455,6 +472,12 @@
     renderBudget(event.detail);
     updatePrintMeta();
   });
+
+  global.addEventListener('ledger:cleared', () => {
+    clearBudgets();
+  });
+
+  Ledger.clearBudgets = clearBudgets;
 
   function initExtras() {
     setupPrintFeature();

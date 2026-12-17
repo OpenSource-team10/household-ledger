@@ -139,8 +139,39 @@
       <!-- 거래 목록 표 -->
       <section class="ledger-section" aria-label="거래 목록">
         <div class="section-bar">
-          <h2>거래 목록</h2>
+          <div class="ledger-title-group">
+            <h2>거래 목록</h2>
+            <div class="view-tabs" role="tablist" aria-label="보기 방식 전환">
+              <button type="button" id="viewModeListBtn" class="btn btn-sm view-tab-btn is-active" aria-pressed="true">목록 보기</button>
+              <button type="button" id="viewModeCalendarBtn" class="btn btn-sm view-tab-btn" aria-pressed="false">달력 보기</button>
+            </div>
+          </div>
           <span id="entryCount" class="entry-count">총 0건</span>
+        </div>
+
+        <div id="calendarViewContainer" class="calendar-view" hidden>
+          <div class="calendar-header">
+            <div class="calendar-nav">
+              <button type="button" id="calPrevMonthBtn" class="btn btn-sm">이전 달</button>
+              <strong id="calMonthTitle" class="calendar-month-title"></strong>
+              <button type="button" id="calNextMonthBtn" class="btn btn-sm">다음 달</button>
+            </div>
+            <span id="calNoSpendBadge" class="entry-count"></span>
+          </div>
+          <div class="calendar-weekdays" aria-hidden="true">
+            <span>일</span>
+            <span>월</span>
+            <span>화</span>
+            <span>수</span>
+            <span>목</span>
+            <span>금</span>
+            <span>토</span>
+          </div>
+          <div id="calendarGrid" class="calendar-grid"></div>
+          <div id="calendarDateFilterBar" class="calendar-date-bar" hidden>
+            <span id="calendarSelectedDateText"></span>
+            <button type="button" id="calendarClearDateBtn" class="btn btn-sm">날짜 선택 해제</button>
+          </div>
         </div>
 
         <div id="bulkActionBar" class="bulk-action-bar" hidden>
@@ -187,6 +218,7 @@
   <script src="js/monthly-filter.js" defer></script>
   <script src="js/category-summary.js" defer></script>
   <script src="js/csv-exporter.js" defer></script>
+  <script src="js/calendar-view.js" defer></script>
   <script src="js/app.js" defer></script>
   <script src="js/ledger-extras.js" defer></script>
   <script src="js/summary-stats.js" defer></script>

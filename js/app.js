@@ -15,6 +15,7 @@
     !Ledger.category ||
     !Ledger.categorySummary ||
     !Ledger.csvExporter ||
+    !Ledger.calendar ||
     typeof Ledger.parseTableRows !== 'function'
   ) {
     console.error('Ledger 모듈을 불러오지 못했습니다.');
@@ -26,11 +27,15 @@
   const CATEGORY = Ledger.category;
   const CATEGORY_SUMMARY = Ledger.categorySummary;
   const CSV_EXPORTER = Ledger.csvExporter;
+  const CALENDAR = Ledger.calendar;
 
   let entries = STORAGE.loadEntries();
   let pendingMappings = [];
   let currentMapping = null;
   let selectedMonth = 'all';
+  let viewMode = 'list';
+  let calendarMonth = '';
+  let selectedCalendarDate = '';
   let searchKeyword = '';
   let filterType = 'all';
 
@@ -101,6 +106,39 @@
 
     entryCount:
       document.getElementById('entryCount'),
+
+    viewModeListBtn:
+      document.getElementById('viewModeListBtn'),
+
+    viewModeCalendarBtn:
+      document.getElementById('viewModeCalendarBtn'),
+
+    calendarViewContainer:
+      document.getElementById('calendarViewContainer'),
+
+    calPrevMonthBtn:
+      document.getElementById('calPrevMonthBtn'),
+
+    calNextMonthBtn:
+      document.getElementById('calNextMonthBtn'),
+
+    calMonthTitle:
+      document.getElementById('calMonthTitle'),
+
+    calNoSpendBadge:
+      document.getElementById('calNoSpendBadge'),
+
+    calendarGrid:
+      document.getElementById('calendarGrid'),
+
+    calendarDateFilterBar:
+      document.getElementById('calendarDateFilterBar'),
+
+    calendarSelectedDateText:
+      document.getElementById('calendarSelectedDateText'),
+
+    calendarClearDateBtn:
+      document.getElementById('calendarClearDateBtn'),
 
     selectAllCheckbox:
       document.getElementById('selectAllCheckbox'),
@@ -495,6 +533,15 @@
 
       const normalizedDate = Ledger.normalizeDate(entry.date);
 
+      if (viewMode === 'calendar') {
+        if (selectedCalendarDate && normalizedDate !== selectedCalendarDate) {
+          return false;
+        }
+        if (!selectedCalendarDate && calendarMonth && !normalizedDate.startsWith(calendarMonth + '-')) {
+          return false;
+        }
+      }
+
       if (startDate && normalizedDate < startDate) {
         return false;
       }
@@ -674,11 +721,105 @@
   // 7. 화면 전체 갱신
   // ==========================================
 
+  function updateViewModeButtons() {
+    const isCalendar = viewMode === 'calendar';
+
+    if (elements.viewModeListBtn) {
+      elements.viewModeListBtn.classList.toggle('is-active', !isCalendar);
+      elements.viewModeListBtn.setAttribute('aria-pressed', String(!isCalendar));
+    }
+
+    if (elements.viewModeCalendarBtn) {
+      elements.viewModeCalendarBtn.classList.toggle('is-active', isCalendar);
+      elements.viewModeCalendarBtn.setAttribute('aria-pressed', String(isCalendar));
+    }
+
+    if (elements.calendarViewContainer) {
+      elements.calendarViewContainer.hidden = !isCalendar;
+    }
+  }
+
+  function renderCalendarView() {
+    updateViewModeButtons();
+
+    if (viewMode !== 'calendar' || !elements.calendarGrid) {
+      return;
+    }
+
+    if (!calendarMonth || (selectedMonth !== 'all' && calendarMonth !== selectedMonth)) {
+      calendarMonth = CALENDAR.resolveDisplayMonth(entries, selectedMonth);
+    }
+
+    if (selectedCalendarDate && !selectedCalendarDate.startsWith(calendarMonth + '-')) {
+      selectedCalendarDate = '';
+    }
+
+    if (elements.calMonthTitle) {
+      elements.calMonthTitle.textContent = MONTHLY.formatMonthLabel(calendarMonth);
+    }
+
+    const { dailyMap, noSpendDays } = CALENDAR.aggregateDailyTotals(entries, calendarMonth);
+
+    if (elements.calNoSpendBadge) {
+      elements.calNoSpendBadge.textContent = `무지출 ${noSpendDays}일`;
+    }
+
+    const cells = CALENDAR.buildCalendarCells(calendarMonth);
+    elements.calendarGrid.innerHTML = '';
+
+    cells.forEach(cell => {
+      if (!cell) {
+        const blank = document.createElement('div');
+        blank.className = 'calendar-day is-empty';
+        blank.setAttribute('aria-hidden', 'true');
+        elements.calendarGrid.appendChild(blank);
+        return;
+      }
+
+      const totals = dailyMap.get(cell.date) || { income: 0, expense: 0, count: 0 };
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'calendar-day';
+      btn.dataset.date = cell.date;
+      if (selectedCalendarDate === cell.date) {
+        btn.classList.add('is-selected');
+      }
+      btn.setAttribute(
+        'aria-label',
+        `${cell.date} 수입 ${formatMoney(totals.income)} 지출 ${formatMoney(totals.expense)}`
+      );
+
+      const incomeHtml = totals.income > 0
+        ? `<span class="calendar-day-income">+${totals.income.toLocaleString('ko-KR')}</span>`
+        : '';
+      const expenseHtml = totals.expense > 0
+        ? `<span class="calendar-day-expense">-${totals.expense.toLocaleString('ko-KR')}</span>`
+        : '';
+
+      btn.innerHTML = `
+        <span class="calendar-day-num">${cell.day}</span>
+        <span class="calendar-day-totals">${incomeHtml}${expenseHtml}</span>
+      `;
+
+      elements.calendarGrid.appendChild(btn);
+    });
+
+    if (elements.calendarDateFilterBar) {
+      elements.calendarDateFilterBar.hidden = !selectedCalendarDate;
+    }
+
+    if (elements.calendarSelectedDateText && selectedCalendarDate) {
+      elements.calendarSelectedDateText.textContent =
+        `${selectedCalendarDate} 상세 거래내역`;
+    }
+  }
+
   function renderAll() {
     refreshEntries();
     renderMonthOptions();
     renderSummary();
     renderCategorySummary();
+    renderCalendarView();
     renderLedger();
   }
 
@@ -1367,6 +1508,8 @@
     if (success) {
       entries = [];
       selectedMonth = 'all';
+      calendarMonth = '';
+      selectedCalendarDate = '';
       uploadedFiles.clear();
       selectedEntryIds.clear();
 
@@ -1450,9 +1593,12 @@
       'change',
       event => {
         selectedMonth = event.target.value || 'all';
+        calendarMonth = CALENDAR.resolveDisplayMonth(entries, selectedMonth);
+        selectedCalendarDate = '';
         updateMonthMeta();
         renderSummary();
         renderCategorySummary();
+        renderCalendarView();
         renderLedger();
       }
     );
@@ -1461,12 +1607,78 @@
       'click',
       () => {
         selectedMonth = 'all';
+        calendarMonth = CALENDAR.resolveDisplayMonth(entries, 'all');
+        selectedCalendarDate = '';
         updateMonthMeta();
         renderSummary();
         renderCategorySummary();
+        renderCalendarView();
         renderLedger();
       }
     );
+
+    elements.viewModeListBtn?.addEventListener('click', () => {
+      viewMode = 'list';
+      selectedCalendarDate = '';
+      renderCalendarView();
+      renderLedger();
+    });
+
+    elements.viewModeCalendarBtn?.addEventListener('click', () => {
+      viewMode = 'calendar';
+      calendarMonth = CALENDAR.resolveDisplayMonth(entries, selectedMonth);
+      selectedCalendarDate = '';
+      renderCalendarView();
+      renderLedger();
+    });
+
+    elements.calPrevMonthBtn?.addEventListener('click', () => {
+      calendarMonth = CALENDAR.shiftYearMonth(
+        calendarMonth || CALENDAR.resolveDisplayMonth(entries, selectedMonth),
+        -1
+      );
+      selectedCalendarDate = '';
+      if (selectedMonth !== 'all') {
+        selectedMonth = 'all';
+        updateMonthMeta();
+        renderSummary();
+        renderCategorySummary();
+      }
+      renderCalendarView();
+      renderLedger();
+    });
+
+    elements.calNextMonthBtn?.addEventListener('click', () => {
+      calendarMonth = CALENDAR.shiftYearMonth(
+        calendarMonth || CALENDAR.resolveDisplayMonth(entries, selectedMonth),
+        1
+      );
+      selectedCalendarDate = '';
+      if (selectedMonth !== 'all') {
+        selectedMonth = 'all';
+        updateMonthMeta();
+        renderSummary();
+        renderCategorySummary();
+      }
+      renderCalendarView();
+      renderLedger();
+    });
+
+    elements.calendarGrid?.addEventListener('click', event => {
+      const dayBtn = event.target.closest('button.calendar-day[data-date]');
+      if (!dayBtn) return;
+
+      const clickedDate = dayBtn.dataset.date;
+      selectedCalendarDate = selectedCalendarDate === clickedDate ? '' : clickedDate;
+      renderCalendarView();
+      renderLedger();
+    });
+
+    elements.calendarClearDateBtn?.addEventListener('click', () => {
+      selectedCalendarDate = '';
+      renderCalendarView();
+      renderLedger();
+    });
 
     elements.applyMappingBtn?.addEventListener(
       'click',

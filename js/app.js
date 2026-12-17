@@ -1181,7 +1181,7 @@
 
   function clearAllEntries() {
     const confirmed = confirm(
-      '모든 가계부 거래내역을 삭제하시겠습니까?'
+      '모든 가계부 거래내역과 저장된 예산을 삭제하시겠습니까?'
     );
 
     if (!confirmed) return;
@@ -1192,10 +1192,17 @@
       entries = [];
       selectedMonth = 'all';
       uploadedFiles.clear();
+
+      if (typeof Ledger.clearBudgets === 'function') {
+        Ledger.clearBudgets();
+      } else {
+        window.dispatchEvent(new CustomEvent('ledger:cleared'));
+      }
+
       renderAll();
 
       showStatus(
-        '모든 거래내역이 삭제되었습니다.',
+        '모든 거래내역과 예산이 삭제되었습니다.',
         'success'
       );
     } else {

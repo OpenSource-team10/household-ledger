@@ -131,6 +131,56 @@
   margin-top: 12px;
 }
 
+/* 2-1. 거래내역 일괄 선택 및 작업 바 */
+.col-select {
+  width: 36px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.ledger-table th.col-select,
+.ledger-table td.col-select {
+  padding-left: 8px;
+  padding-right: 6px;
+  text-align: center;
+}
+
+.col-select input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  vertical-align: middle;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.bulk-action-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 8px 12px;
+  margin: 0 0 10px;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  background-color: var(--surface);
+}
+
+.bulk-count {
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+
+.bulk-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
 /* 3. 월간 리포트 인쇄 / PDF 저장 전용 스타일 */
 @media print {
   @page {
@@ -157,6 +207,8 @@
   #toggleManualEntryBtn,
   #manualEntryPanel,
   .budget-form,
+  .bulk-action-bar,
+  .col-select,
   .col-source .btn,
   .status-message {
     display: none !important;

@@ -143,10 +143,23 @@
           <span id="entryCount" class="entry-count">총 0건</span>
         </div>
 
+        <div id="bulkActionBar" class="bulk-action-bar" hidden>
+          <span id="bulkSelectedCount" class="bulk-count">0건 선택됨</span>
+          <div class="bulk-controls">
+            <select id="bulkCategorySelect" class="filter-select" aria-label="일괄 변경할 카테고리"></select>
+            <button type="button" id="bulkCategoryApplyBtn" class="btn btn-accent btn-sm">카테고리 일괄 변경</button>
+            <button type="button" id="bulkDeleteBtn" class="btn btn-danger btn-sm">선택 삭제</button>
+            <button type="button" id="bulkClearSelectionBtn" class="btn btn-sm">선택 해제</button>
+          </div>
+        </div>
+
         <div class="table-scroll">
           <table class="ledger-table">
             <thead>
               <tr>
+                <th scope="col" class="col-select">
+                  <input type="checkbox" id="selectAllCheckbox" aria-label="현재 목록 전체 선택">
+                </th>
                 <th scope="col" class="col-date">날짜</th>
                 <th scope="col" class="col-desc">내용</th>
                 <th scope="col" class="col-category">카테고리</th>
@@ -157,7 +170,7 @@
             </thead>
             <tbody id="ledgerTableBody">
               <tr class="empty-row">
-                <td colspan="6">등록된 거래내역이 없습니다. 위에서 .xlsx 또는 .csv 파일을 올려주세요.</td>
+                <td colspan="7">등록된 거래내역이 없습니다. 위에서 .xlsx 또는 .csv 파일을 올려주세요.</td>
               </tr>
             </tbody>
           </table>

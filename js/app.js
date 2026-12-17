@@ -35,6 +35,8 @@
   let filterType = 'all';
 
   const uploadedFiles = new Set();
+  const selectedEntryIds = new Set();
+  let lastFilteredIds = [];
 
   // ==========================================
   // 2. HTML 요소 연결
@@ -99,6 +101,27 @@
 
     entryCount:
       document.getElementById('entryCount'),
+
+    selectAllCheckbox:
+      document.getElementById('selectAllCheckbox'),
+
+    bulkActionBar:
+      document.getElementById('bulkActionBar'),
+
+    bulkSelectedCount:
+      document.getElementById('bulkSelectedCount'),
+
+    bulkCategorySelect:
+      document.getElementById('bulkCategorySelect'),
+
+    bulkCategoryApplyBtn:
+      document.getElementById('bulkCategoryApplyBtn'),
+
+    bulkDeleteBtn:
+      document.getElementById('bulkDeleteBtn'),
+
+    bulkClearSelectionBtn:
+      document.getElementById('bulkClearSelectionBtn'),
 
     ledgerTableBody:
       document.getElementById('ledgerTableBody')
@@ -502,10 +525,54 @@
     return filtered;
   }
 
+  function populateBulkCategorySelect() {
+    const select = elements.bulkCategorySelect;
+    if (!select) return;
+
+    select.innerHTML = '';
+    CATEGORY.CATEGORIES.forEach(name => {
+      const option = document.createElement('option');
+      option.value = name;
+      option.textContent = name;
+      select.appendChild(option);
+    });
+  }
+
+  function syncBulkUI(visibleIds) {
+    const visibleSet = new Set(visibleIds);
+    Array.from(selectedEntryIds).forEach(id => {
+      if (!visibleSet.has(id)) {
+        selectedEntryIds.delete(id);
+      }
+    });
+
+    const selectedCount = selectedEntryIds.size;
+    const totalVisible = visibleIds.length;
+
+    if (elements.selectAllCheckbox) {
+      elements.selectAllCheckbox.disabled = totalVisible === 0;
+      elements.selectAllCheckbox.checked =
+        totalVisible > 0 && selectedCount === totalVisible;
+      elements.selectAllCheckbox.indeterminate =
+        selectedCount > 0 && selectedCount < totalVisible;
+    }
+
+    if (elements.bulkSelectedCount) {
+      elements.bulkSelectedCount.textContent =
+        `${selectedCount.toLocaleString('ko-KR')}건 선택됨`;
+    }
+
+    if (elements.bulkActionBar) {
+      elements.bulkActionBar.hidden = selectedCount === 0;
+    }
+  }
+
   function renderLedger() {
     if (!elements.ledgerTableBody) return;
 
     const filtered = getFilteredEntries();
+    lastFilteredIds = filtered.map(entry => entry.id);
+    syncBulkUI(lastFilteredIds);
 
     elements.ledgerTableBody.innerHTML = '';
 
@@ -515,7 +582,7 @@
       const emptyText = entries.length === 0
         ? '등록된 거래내역이 없습니다. 위에서 .xlsx 또는 .csv 파일을 올려주세요.'
         : '선택한 조건에 해당하는 거래내역이 없습니다.';
-      emptyRow.innerHTML = `<td colspan="6">${emptyText}</td>`;
+      emptyRow.innerHTML = `<td colspan="7">${emptyText}</td>`;
       elements.ledgerTableBody.appendChild(emptyRow);
     }
 
@@ -538,7 +605,18 @@
         return `<option value="${escapeHTML(name)}"${selectedAttr}>${escapeHTML(name)}</option>`;
       }).join('');
 
+      const checkedAttr = selectedEntryIds.has(entry.id) ? ' checked' : '';
+
       row.innerHTML = `
+        <td class="col-select">
+          <input
+            type="checkbox"
+            data-action="select-row"
+            data-id="${escapeHTML(entry.id)}"
+            aria-label="${escapeHTML(entry.description)} 선택"${checkedAttr}
+          />
+        </td>
+
         <td class="col-date">${escapeHTML(entry.date)}</td>
 
         <td class="col-desc">${escapeHTML(entry.description)}</td>
@@ -1135,6 +1213,18 @@
   }
 
   function handleTableChange(event) {
+    const rowCheckbox = event.target.closest('input[data-action="select-row"]');
+    if (rowCheckbox) {
+      const rowId = rowCheckbox.dataset.id;
+      if (rowCheckbox.checked) {
+        selectedEntryIds.add(rowId);
+      } else {
+        selectedEntryIds.delete(rowId);
+      }
+      syncBulkUI(lastFilteredIds);
+      return;
+    }
+
     const select = event.target.closest('select[data-action="category"]');
 
     if (!select) return;
@@ -1156,6 +1246,92 @@
     } else {
       alert('카테고리 변경에 실패했습니다.');
     }
+  }
+
+  function handleSelectAllChange() {
+    if (!elements.selectAllCheckbox) return;
+
+    const shouldSelect = elements.selectAllCheckbox.checked;
+    selectedEntryIds.clear();
+
+    if (shouldSelect) {
+      lastFilteredIds.forEach(id => selectedEntryIds.add(id));
+    }
+
+    const checkboxes = elements.ledgerTableBody?.querySelectorAll(
+      'input[data-action="select-row"]'
+    ) || [];
+    checkboxes.forEach(box => {
+      box.checked = shouldSelect;
+    });
+
+    syncBulkUI(lastFilteredIds);
+  }
+
+  function handleBulkCategoryApply() {
+    if (selectedEntryIds.size === 0 || !elements.bulkCategorySelect) return;
+
+    const nextCategory = elements.bulkCategorySelect.value;
+    if (!nextCategory) return;
+
+    const current = STORAGE.loadEntries();
+    let updatedCount = 0;
+
+    const nextEntries = current.map(entry => {
+      if (selectedEntryIds.has(entry.id)) {
+        updatedCount += 1;
+        return { ...entry, category: nextCategory };
+      }
+      return entry;
+    });
+
+    if (updatedCount === 0) return;
+
+    if (STORAGE.saveEntries(nextEntries)) {
+      selectedEntryIds.clear();
+      renderAll();
+      showStatus(
+        `선택한 ${updatedCount.toLocaleString('ko-KR')}건의 카테고리를 "${nextCategory}"(으)로 변경했습니다.`,
+        'success'
+      );
+    } else {
+      alert('카테고리 일괄 변경에 실패했습니다.');
+    }
+  }
+
+  function handleBulkDelete() {
+    const count = selectedEntryIds.size;
+    if (count === 0) return;
+
+    const confirmed = confirm(
+      `선택한 ${count.toLocaleString('ko-KR')}건의 거래내역을 삭제하시겠습니까?`
+    );
+    if (!confirmed) return;
+
+    const current = STORAGE.loadEntries();
+    const remaining = current.filter(entry => !selectedEntryIds.has(entry.id));
+
+    if (STORAGE.saveEntries(remaining)) {
+      selectedEntryIds.clear();
+      renderAll();
+      showStatus(
+        `선택한 ${count.toLocaleString('ko-KR')}건의 거래내역을 삭제했습니다.`,
+        'success'
+      );
+    } else {
+      alert('선택 삭제에 실패했습니다.');
+    }
+  }
+
+  function handleBulkClearSelection() {
+    selectedEntryIds.clear();
+    const checkboxes = elements.ledgerTableBody?.querySelectorAll(
+      'input[data-action="select-row"]'
+    ) || [];
+    checkboxes.forEach(box => {
+      box.checked = false;
+    });
+    syncBulkUI(lastFilteredIds);
   }
 
   function handleExportCsv() {
@@ -1192,6 +1368,7 @@
       entries = [];
       selectedMonth = 'all';
       uploadedFiles.clear();
+      selectedEntryIds.clear();
 
       if (typeof Ledger.clearBudgets === 'function') {
         Ledger.clearBudgets();
@@ -1311,6 +1488,26 @@
       handleTableChange
     );
 
+    elements.selectAllCheckbox?.addEventListener(
+      'change',
+      handleSelectAllChange
+    );
+
+    elements.bulkCategoryApplyBtn?.addEventListener(
+      'click',
+      handleBulkCategoryApply
+    );
+
+    elements.bulkDeleteBtn?.addEventListener(
+      'click',
+      handleBulkDelete
+    );
+
+    elements.bulkClearSelectionBtn?.addEventListener(
+      'click',
+      handleBulkClearSelection
+    );
+
     setupDragAndDrop();
   }
 
@@ -1319,6 +1516,7 @@
   // ==========================================
 
   function init() {
+    populateBulkCategorySelect();
     createFilterUI();
     setupEvents();
 

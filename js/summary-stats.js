@@ -21,10 +21,18 @@
     const expenses = [];
 
     rows.forEach((row) => {
+      const expenseCell = row.querySelector('td.expense');
+      if (expenseCell) {
+        const expense = parseAmount(expenseCell.textContent);
+        if (expense > 0) {
+          expenses.push(expense);
+        }
+        return;
+      }
+
       const cells = row.querySelectorAll('td');
-      // 5번째 칸(인덱스 4)이 '지출' 열
-      if (cells.length >= 5) {
-        const expense = parseAmount(cells[4].textContent);
+      if (cells.length >= 6) {
+        const expense = parseAmount(cells[cells.length - 2].textContent);
         if (expense > 0) {
           expenses.push(expense);
         }
